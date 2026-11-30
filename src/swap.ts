@@ -1,4 +1,7 @@
 import { createDom } from "./dom";
+import { antiFlicker, type AntiFlicker } from "./flicker";
+import { bucket } from "./bucket";
+import { sendTrack, type TrackCallback } from "./track";
 import { waitFor, type WaitOptions } from "./wait";
 
 export interface Swap {
@@ -14,6 +17,12 @@ export interface Swap {
   once<T>(id: string, fn: () => T): T | undefined;
   /** Register your own cleanup, for example to remove an event listener. */
   onRevert(fn: () => void): void;
+  /** Record an event, for example track("exposure", { test, variant }). Sent as `swap_<name>`. */
+  track(name: string, data?: Record<string, unknown>): void;
+  /** Pick a sticky variant letter. `?swap=testId:B` forces one. */
+  bucket(testId: string, split?: number[]): string;
+  /** Hide CSS until done(); always removed after the timeout, and on revert(). */
+  antiFlicker(css: string, opts?: { timeout?: number }): AntiFlicker;
   /** Undo everything this variation did, newest change first. */
   revert(): void;
 }
@@ -25,7 +34,7 @@ const instances = new Map<string, Swap>();
  * so two variations on a page never undo each other. Calling create() again with an id that is
  * already live returns the same instance, which makes a snippet that loads twice harmless.
  */
-export function create(opts: { id: string }): Swap {
+export function create(opts: { id: string; onTrack?: TrackCallback }): Swap {
   const id = opts?.id;
   if (!id || typeof id !== "string") throw new Error("swapkit: create() needs an id");
   const existing = instances.get(id);
@@ -52,6 +61,18 @@ export function create(opts: { id: string }): Swap {
     },
 
     onRevert: register,
+
+    track(name, data) {
+      sendTrack(name, data, opts.onTrack);
+    },
+
+    bucket,
+
+    antiFlicker(css, fopts) {
+      const af = antiFlicker(css, fopts);
+      register(af.done);
+      return af;
+    },
 
     revert() {
       // Stop pending waits first, so nothing is injected after the page was put back.
