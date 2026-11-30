@@ -1,5 +1,9 @@
 import { build } from "esbuild";
 import { execSync } from "node:child_process";
+import { rmSync } from "node:fs";
+
+// Start clean, so old output never ends up in the published package.
+rmSync("dist", { recursive: true, force: true });
 
 const common = { entryPoints: ["src/index.ts"], bundle: true, target: "es2020", minify: true, legalComments: "none" };
 
