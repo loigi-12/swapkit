@@ -34,7 +34,7 @@ const instances = new Map<string, Swap>();
  * so two variations on a page never undo each other. Calling create() again with an id that is
  * already live returns the same instance, which makes a snippet that loads twice harmless.
  */
-export function create(opts: { id: string; onTrack?: TrackCallback }): Swap {
+export function create(opts: { id: string; onTrack?: TrackCallback; eventPrefix?: string }): Swap {
   const id = opts?.id;
   if (!id || typeof id !== "string") throw new Error("swapkit: create() needs an id");
   const existing = instances.get(id);
@@ -63,7 +63,7 @@ export function create(opts: { id: string; onTrack?: TrackCallback }): Swap {
     onRevert: register,
 
     track(name, data) {
-      sendTrack(name, data, opts.onTrack);
+      sendTrack(name, data, opts.onTrack, opts.eventPrefix);
     },
 
     bucket,

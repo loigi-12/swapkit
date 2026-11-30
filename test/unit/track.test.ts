@@ -68,4 +68,11 @@ describe("track", () => {
     expect(() => sk.track("x")).not.toThrow();
     sk.revert();
   });
+
+  it("uses a custom event prefix when one is given", () => {
+    const sk = create({ id: "tr7", eventPrefix: "hypo_" });
+    sk.track("exposure", { test: "x" });
+    expect(w.dataLayer).toEqual([{ event: "hypo_exposure", test: "x" }]);
+    sk.revert();
+  });
 });

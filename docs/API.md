@@ -12,6 +12,7 @@ Creates the toolkit for one variation and returns a `Swap` instance.
 
 - `id` is required. It names the variation and is written into the `data-swap` attribute of everything the instance adds.
 - `onTrack(event)` is an optional callback that receives every event sent through `track()`.
+- `eventPrefix` changes the `swap_` prefix on tracked event names. It exists so a tool that already sends events under another name can keep it.
 - Each instance has its own undo list, so reverting one variation never touches another.
 - Calling `create()` again with an id that is still live returns the same instance. A snippet that loads twice does not apply twice. After `revert()` the id is free again.
 
