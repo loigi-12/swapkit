@@ -1,0 +1,116 @@
+# API
+
+Everything is exported from `swapkit`. In the IIFE build the same names are properties of the global `swapkit`.
+
+```ts
+import { create, swap, waitFor, bucket, antiFlicker, shopify } from "swapkit";
+```
+
+## `create({ id, onTrack? })`
+
+Creates the toolkit for one variation and returns a `Swap` instance.
+
+- `id` is required. It names the variation and is written into the `data-swap` attribute of everything the instance adds.
+- `onTrack(event)` is an optional callback that receives every event sent through `track()`.
+- Each instance has its own undo list, so reverting one variation never touches another.
+- Calling `create()` again with an id that is still live returns the same instance. A snippet that loads twice does not apply twice. After `revert()` the id is free again.
+
+`swap` is a ready-made instance with the id `"default"`, for the one-variation case.
+
+## Instance methods
+
+Every method that changes the page records how to undo it. `revert()` runs the undos newest first.
+
+| Method | What it does | Undo |
+|---|---|---|
+| `css(text)` | Adds a `<style data-swap>` to the head. Returns the element. | Removes the style tag. |
+| `insert(ref, position, content)` | Inserts one element next to `ref`. `position` is `beforebegin`, `afterbegin`, `beforeend` or `afterend`. `content` is an HTML string with one root element, or an element. | Removes the inserted element. |
+| `text(el, value)` | Replaces the content of `el` with text. | Restores the original child nodes, markup included. |
+| `attr(el, name, value)` | Sets an attribute. A `null` value removes it. | Restores the previous value, or removes the attribute if there was none. |
+| `classes(el, { add, remove })` | Adds and removes class names. | Restores the whole `class` attribute. An element that had none ends with none. |
+| `style(el, props)` | Sets inline styles from an object such as `{ display: "none" }`. | Restores the whole `style` attribute. An element that had none ends with none. |
+| `once(key, fn)` | Runs `fn` the first time for this key and returns its result. Later calls return `undefined`. | The keys are cleared by `revert()`. |
+| `onRevert(fn)` | Registers your own cleanup, for example removing an event listener. | Runs during `revert()`. |
+| `waitFor(selector, opts)` | Same as the standalone `waitFor`, and cancelled by `revert()`. | |
+| `track(name, data)` | See Tracking. | |
+| `bucket(testId, split)` | See Bucketing. | |
+| `antiFlicker(css, opts)` | Like the standalone version, and also removed by `revert()`. | |
+| `revert()` | Cancels pending waits, runs every undo newest first, clears `once` keys and frees the id. | |
+
+If an undo throws, `revert()` logs a warning and carries on with the rest.
+
+## `waitFor(selector, opts)`
+
+Resolves with the first matching element, waiting for it to appear. It uses a MutationObserver and does not poll.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `timeout` | `5000` | Milliseconds before giving up. |
+| `root` | `document` | Where to look. |
+| `visible` | `false` | Only resolve once the element is not hidden by `display`, `visibility` or the `hidden` attribute, on itself or an ancestor. |
+| `signal` | none | An `AbortSignal` that rejects the wait early. |
+
+On timeout it rejects with `swapkit: timed out after 5000ms waiting for ".selector"`. When called on an instance, a pending wait rejects with an error named `SwapRevertedError` if the variation is reverted first, so nothing is injected into a page that was already put back.
+
+## Bucketing: `bucket(testId, split = [50, 50])`
+
+Returns a variant letter for this visitor: `"A"`, `"B"`, and so on up to `"H"`. `split` holds one weight per variant, so `[10, 90]` gives A about 10% and B about 90%.
+
+- The choice is saved in localStorage and in a cookie (`swap_<testId>`, one year, `SameSite=Lax`). If one is blocked the other is used. If both are blocked the letter stays the same for the rest of the page load.
+- Add `?swap=<testId>:B` to the URL to force a letter. A forced letter is never saved, so previews do not change the visitor's real group. A letter outside the split is ignored.
+- It throws a clear error for an empty id, more than 8 variants, a negative weight, or weights that add up to zero.
+
+## Tracking: `track(name, data)`
+
+Sends an event named `swap_<name>` with `data` merged in, to everything that is present:
+
+- `window.dataLayer` (created if missing)
+- `gtag("event", ...)` when `window.gtag` is a function
+- a `swap:track` event on `window`, with the event in `detail`
+- the `onTrack` callback given to `create()`
+
+A failure in one destination never stops the others and never reaches the page. The usual exposure call is `sk.track("exposure", { test, variant })`, which sends `swap_exposure`.
+
+## `antiFlicker(css, { timeout = 1500 })`
+
+Adds a `<style data-swap="anti-flicker">` with your CSS, for example `.product-form { opacity: 0 !important }`, and returns `{ done() }`. Call `done()` once the variation is ready. The style is always removed after `timeout` milliseconds, even if `done()` is never called, so a bug cannot leave the page blank. `done()` is safe to call more than once.
+
+## `shopify`
+
+### `shopify.cart`
+
+All calls use `fetch` against `/cart.js`, `/cart/add.js`, `/cart/update.js` and `/cart/change.js`, under the root from `window.Shopify.routes.root` (default `/`). They send same-origin cookies, because the cart lives in a cookie. No tokens or API keys are used.
+
+| Method | Returns |
+|---|---|
+| `get()` | The cart. |
+| `add(items)` | The updated cart. `items` is one `{ id, quantity?, properties?, selling_plan? }` or an array. `id` is a variant id and `quantity` defaults to 1. |
+| `update(updates)` | The updated cart. `updates` maps variant ids or line keys to quantities, for example `{ "123": 2, "456": 0 }`. |
+| `change(line, quantity)` | The updated cart. `line` is 1-based. Quantity `0` removes the line. |
+
+A failed request throws an error such as `swapkit: cart/add.js failed (422): All 1 sold out`. A network failure throws `swapkit: could not reach cart.js (...)`.
+
+These calls change the visitor's real cart, the same as the theme's own buttons.
+
+### `shopify.onCartChange(fn, { events? })`
+
+Calls `fn(cart)` after the cart changes. It fires for changes made through `shopify.cart`, and when the theme dispatches `cart:updated`, `cart:refresh` or `cart:change` on the document (pass `events` to change this list). For a theme event the cart is fetched fresh. It returns a function that stops listening. Some themes, Dawn included, do not dispatch DOM cart events, so you may need to watch the cart icon instead. See `examples/dawn-free-shipping-bar`.
+
+### `shopify.product.current()`
+
+Returns `{ id, handle?, title?, vendor?, type?, variants: [{ id, title?, sku?, price?, available? }] }` for the product on the page, or `null` on other pages. It reads what the theme already put there and makes no network call: a product JSON script (`data-product-json`, `ProductJson-*` and similar), then `window.meta.product`, then `window.ShopifyAnalytics.meta.product`. Prices are numbers as the page provides them, usually cents. On Dawn it comes from `window.meta.product`, which has no `title`.
+
+### `shopify.currency.format(cents, { currency?, locale? })`
+
+Formats a price given in hundredths of the currency, as `cart.js` returns it. It divides by 100 and uses `Intl.NumberFormat`, so decimals follow the currency. The currency defaults to `Shopify.currency.active`, then `USD`. The locale defaults to `Shopify.locale`, then the page language. It throws a clear error for a non-number or an unknown currency code.
+
+## Rules the library follows
+
+- No `eval`, no `new Function`, no inline event attributes.
+- Everything added to the DOM carries `data-swap`.
+- Helpers throw readable errors. Nothing throws into the page unexpectedly from a background task.
+- No runtime dependencies.
+
+## Browser support
+
+The build targets ES2020 and uses `MutationObserver`, `AbortController`, `Element.replaceChildren` and `Intl.NumberFormat`. The real-browser tests run in Chrome.
