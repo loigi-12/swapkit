@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Fixture product</title>
+  <style>.hidden-later { display: none; }</style>
+</head>
+<body>
+  <header><nav>Shop</nav></header>
+  <main>
+    <h1 class="product__title">Everyday Tee <b>(organic)</b></h1>
+    <p class="price" style="color: #333;">$25.00</p>
+    <div class="slot" id="target">Original target</div>
+    <form action="/cart/add" method="post"><button type="submit" class="atc">Add to cart</button></form>
+    <p class="plain">Has a class</p>
+    <p id="bare">No attributes</p>
+  </main>
+  <script type="application/json" data-product-json>{"id":42,"handle":"everyday-tee","title":"Everyday Tee","variants":[{"id":1,"title":"S","price":2500},{"id":2,"title":"M","price":2500}]}</script>
+  <script>
+    // Behaviours that make real themes awkward. Switched on from the query string.
+    var q = new URLSearchParams(location.search);
+    if (q.get("late")) {
+      setTimeout(function () {
+        var d = document.createElement("div");
+        d.className = "late-target";
+        d.textContent = "Rendered late";
+        document.querySelector("main").appendChild(d);
+      }, Number(q.get("late")));
+    }
+    if (q.get("rerender")) {
+      // The theme replaces the target element with a fresh copy, as a section re-render does.
+      var n = 0;
+      var t = setInterval(function () {
+        var old = document.getElementById("target");
+        var fresh = document.createElement("div");
+        fresh.className = "slot";
+        fresh.id = "target";
+        fresh.textContent = "Re-rendered " + (++n);
+        old.replaceWith(fresh);
+        window.__rerenders = n;
+        if (n >= 3) clearInterval(t);
+      }, Number(q.get("rerender")));
+    }
+  </script>
+</body>
+</html>

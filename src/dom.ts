@@ -16,8 +16,12 @@ function toElement(content: string | Element): Element {
 
 /** Restore a whole attribute: an element that had none ends up without it. */
 function restoreAttr(el: Element, name: string, before: string | null): void {
-  if (before === null) el.removeAttribute(name);
-  else el.setAttribute(name, before);
+  if (before === null) {
+    // Chrome writes the style attribute lazily after el.style.setProperty(). Removing it before it has been
+    // read can leave a stray style="" behind, so read it first to force the sync, then remove it.
+    el.getAttribute(name);
+    el.removeAttribute(name);
+  } else el.setAttribute(name, before);
 }
 
 export function createDom(id: string, register: Register) {
