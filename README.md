@@ -68,6 +68,7 @@ The screenshots hide a third-party review popup that floats at the bottom left o
 
 ## Docs
 
+- [Developer guide](docs/DEVELOPER.md): architecture, every source file, why it exists, tests, release
 - [API reference](docs/API.md)
 - [Recipes](docs/recipes.md)
 - [Dawn examples](examples/README.md): sticky add to cart, trust badges, free-shipping bar
