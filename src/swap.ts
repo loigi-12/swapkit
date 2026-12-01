@@ -3,7 +3,7 @@ import { createDom } from "./dom";
 import { antiFlicker, type AntiFlicker } from "./flicker";
 import { bucket } from "./bucket";
 import { sendTrack, type TrackCallback } from "./track";
-import { loadScript, type ScriptOptions } from "./script";
+import { loadScript, runInline, type ScriptOptions } from "./script";
 import { waitFor, waitForGlobal, type WaitGlobalOptions, type WaitOptions } from "./wait";
 
 export interface Swap {
@@ -12,6 +12,12 @@ export interface Swap {
   /** Wait for a script to define a global, such as "jQuery.fn.slick". Cancelled by revert(). */
   waitForGlobal<T = unknown>(source: string | (() => unknown), opts?: WaitGlobalOptions): Promise<T>;
   css(text: string): HTMLStyleElement;
+  /**
+   * Run a string of JavaScript on the page, like css() for CSS. It runs now, inside a function. The tag is
+   * removed on revert(), but what the code already did stays. Throws if the code throws, or if the page's
+   * Content Security Policy blocks inline scripts.
+   */
+  js(code: string): HTMLScriptElement;
   /**
    * Load an external script and resolve once it has run. The tag is removed on revert(), but code that
    * already ran stays. Asking for the same URL again returns the same promise.
@@ -94,6 +100,11 @@ export function create(opts: { id: string; onTrack?: TrackCallback; eventPrefix?
           throw err;
         },
       );
+    },
+
+    js(code) {
+      log("js: running inline code");
+      return runInline(id, code, register);
     },
 
     script(src, sopts = {}) {

@@ -473,11 +473,25 @@ The instance keeps a `Map` from URL to promise, so asking again returns the same
 
 **Why `createElement`.** A `<script>` parsed from an HTML string (for example through `insert`) is marked "already started" by the browser and never runs. Only an element created with `createElement` executes. This is a quiet failure that is easy to hit, so a dedicated helper removes it.
 
-**Why a URL and not a code string.** A helper that runs a string of code needs `eval`, `new Function` or an inline `<script>`. The project rule is never to use those, and strict Content Security Policies on stores block them. Loading a URL is allowed wherever that host is allowed.
+**Why a URL, and why `js` is separate.** Loading a URL is allowed wherever that host is allowed. Running a string of code needs an inline `<script>`, which strict Content Security Policies block, so it is a separate helper (`sk.js`, below) that fails with a clear error when a page forbids it.
 
 **What revert cannot do.** Removing the tag does not unload code that already ran. The loaded library stays defined on the page. That is harmless, and the docs say to check for a library before loading it again.
 
 **What it does not do.** It does not check whether the library is already on the page, because there is no general way to know which global a file defines. Loading a second copy of a library such as jQuery can break the page, so the author checks first (`if (!$.fn.slick)`).
+
+#### `sk.js(code)` (`runInline`)
+
+The counterpart of `css`, for JavaScript. It exists for variations where the JavaScript arrives as a string, most often the code that makes the buttons in inserted HTML work.
+
+1. Validate that `code` is a non-empty string.
+2. Build a `<script data-swap="<id>">` with `createElement` and set its `textContent` to `(function(){ <code> })();` followed by one line that sets `data-swap-ran` on `document.currentScript`. The function wrapper keeps variables out of the page.
+3. While appending the tag, listen for `window`'s `error` event. A script that throws reports the error there, not to the caller, so the helper captures it and rethrows it to the author.
+4. After appending, check for the `data-swap-ran` marker. A page whose Content Security Policy blocks inline scripts adds the tag but never runs it, and also reports nothing synchronously, so the missing marker is how Swapkit knows. It then removes the tag and throws `swapkit: js() code did not run. The page's Content Security Policy probably blocks inline scripts`.
+5. Register `el.remove()` as the undo.
+
+**What its undo cannot do.** Removing a `<script>` tag does not undo what the code did, which is unlike `css`. The pattern that stays clean is wiring buttons inside HTML you inserted with `insert`, because revert removes that HTML and its listeners. The docs say so plainly.
+
+**The rule it bends.** The project rule is never to use `eval`, `new Function` or inline handlers inside the library. `sk.js` is an explicit, author-triggered exception: the library never runs a string unless one is passed to it, and a policy that blocks it produces a clear error, not a silent failure.
 
 ## 7. Design decisions and trade-offs
 
@@ -490,7 +504,7 @@ The instance keeps a `Map` from URL to promise, so asking again returns the same
 | `MutationObserver`, not polling, for elements | No idle cost, readable timeout. | The observer sees every DOM change on busy pages. It stops as soon as the wait ends. |
 | Debug logging off unless `?swap_debug=1` or `localStorage.swap_debug` | Visitors never see logs, and the person debugging can switch it on in the page they are looking at. | The check runs on each log call. It is a URL lookup and one storage read. |
 | `onMedia` takes a media query string | Covers any media query, not only widths. | The author writes the query. |
-| `script` takes a URL, not code | No `eval` or inline script, so it works under strict Content Security Policies. | It cannot run a string of code. |
+| `script` takes a URL, and `js` takes code, as two helpers | `script` works wherever the host is allowed. Only `js` can be blocked by a Content Security Policy. | Two names to learn: `css`, `js` (a string) and `script` (a file). |
 | Polling for `waitForGlobal` only | Nothing can be observed when a script defines a global. | A check every 50 ms until the timeout. It is capped and stops on revert. |
 | Reject pending waits on revert | Nothing is injected after the page is put back. | Code that awaits a wait must handle `SwapRevertedError`. The recipes show this. |
 | Always-on timeout for `antiFlicker` | A bug cannot leave a blank page. | Visitors may see the original after the timeout if the variation is slow. |
@@ -498,7 +512,7 @@ The instance keeps a `Map` from URL to promise, so asking again returns the same
 | Forced letters are never saved | Previewing does not change real assignments. | You cannot "pin" a preview. |
 | Event names prefixed `swap_`, with `eventPrefix` | Namespaced, and migratable without breaking analytics. | A caller that changes the prefix must tell its analytics team. |
 | `data-swap="<id>"` on everything added | Leftovers are easy to find and remove, and tests can count them. | None. |
-| No `eval`, `new Function` or inline handlers | Safe under strict Content Security Policies on stores. | Variation authors must write real code, not code strings. |
+| No `eval`, `new Function` or inline handlers, except the opt-in `sk.js` | The library never runs a string as code on its own, so it is safe under strict Content Security Policies. `sk.js` only does so when the author passes a string. | `sk.js` can be blocked by a page's policy, and it reports that. |
 | Same-origin cookies, no tokens for the cart | Uses the same Ajax API as the theme. No secrets in a page script. | Only works on the store's own domain. |
 | No runtime dependencies | Small, no supply chain. | Small helpers are written by hand and need tests. |
 
@@ -518,6 +532,7 @@ jsdom is a simulation. It has no layout, and it does not reproduce browser quirk
 | File | Covers |
 |---|---|
 | `dom.test.ts` | The undo of every helper, including an element with no `style` or `class` attribute, stacked changes to one element, `once`, `onRevert` order, a cleanup that throws, and two instances not reverting each other. |
+| `js-run.test.ts`, `js-blocked.test.ts` | `sk.js` runs the code, wires inserted buttons and loses the wiring with the HTML, keeps variables out, rethrows errors, leaves effects after revert, rejects bad input, and reports a blocked script. The blocked case runs in a jsdom that does not execute scripts. |
 | `script.test.ts` | The tag and its marker, load, error, timeout and revert paths, one tag for the same URL, retry after failure, integrity, and a missing URL. |
 | `log-media.test.ts` | `sk.log` silent by default, switched on by the address or by storage, the address winning, blocked storage, the library's own log lines, `onMedia` first call and changes, `stop()`, revert, a throwing callback, and a bad query. |
 | `waitglobal.test.ts` | Resolve now, later and by dotted path, a throwing function, timeout messages, abort, bad input, timers cleaned up, and cancellation on revert. |
@@ -546,6 +561,7 @@ Highlights:
 - `bucket` sticky across reloads, forced with the URL, sticky with `localStorage` blocked, and both groups seen across fresh visitors.
 - `antiFlicker` really hides the element (checked with computed opacity) and the failsafe shows it again.
 - `waitForGlobal` resolves when a script defines the global later, times out readably, and stops on revert.
+- `js` wires inserted buttons and reverts with the HTML, rethrows a script's error, and reports a page policy that blocks inline scripts (tested with a real `Content-Security-Policy` header).
 - `script` loads and runs a real script, runs it once when asked twice, rejects readably for a missing file, and removes its tag on revert.
 - `onMedia` follows real viewport changes and stops on revert, and `log` prints only with `?swap_debug=1`.
 - Cart calls go to the right endpoints with the shop's cookie and no auth header, using intercepted routes.

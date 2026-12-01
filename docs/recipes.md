@@ -143,6 +143,41 @@ Add `?swap_debug=1` to the page address (or run `localStorage.swap_debug = "1"` 
 
 Add your own lines with `sk.log("slides built", count)`. Nothing is printed for visitors who have not switched it on, so you can leave `sk.log` calls in the shipped variation.
 
+## Add HTML with working buttons
+
+CSS goes in `css`, HTML in `insert`, and the JavaScript that makes the buttons work in `js`:
+
+```js
+sk.css(".swap-qty button { padding: .6rem 1rem }");
+sk.insert(target, "afterend", `
+  <div class="swap-qty">
+    <button id="swap-minus">-</button> <span id="swap-n">1</span> <button id="swap-plus">+</button>
+  </div>`);
+
+sk.js(`
+  var n = 1;
+  document.getElementById("swap-plus").addEventListener("click", function () {
+    document.getElementById("swap-n").textContent = String(++n);
+  });
+  document.getElementById("swap-minus").addEventListener("click", function () {
+    if (n > 1) document.getElementById("swap-n").textContent = String(--n);
+  });
+`);
+```
+
+`sk.revert()` removes the HTML, and the buttons' listeners go with it, so nothing is left running. This is the clean case for `sk.js`.
+
+If the logic is already in your variation, skip `sk.js` and attach the listeners directly:
+
+```js
+const plus = document.getElementById("swap-plus");
+const onPlus = () => { /* ... */ };
+plus.addEventListener("click", onPlus);
+sk.onRevert(() => plus.removeEventListener("click", onPlus));
+```
+
+That version also works on pages whose Content Security Policy blocks inline scripts. `sk.js` throws a clear error there.
+
 ## Load a library only when it is needed
 
 ```js
