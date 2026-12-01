@@ -19,7 +19,7 @@ Pick one of three setups.
 | **Once for the whole project** | Put the CDN `<script>` tag, or the contents of `dist/swapkit.iife.js`, in the tool's project-wide or global JavaScript. Variations then use the `swapkit` global. | Several tests on one site. | Every page loads it, even pages without a test. |
 | **Pasted into each variation** | Join the library and your variation into one block: `cat dist/swapkit.iife.js my-variation.js > combined.js`. | A test that must not flash. No network request. | Each variation carries its own copy of the library. |
 
-Pin the version in the CDN address (`swapkit@0.1.0`). Never use `@latest` in a live test.
+Pin the version in the CDN address (`swapkit@0.2.0`). Never use `@latest` in a live test.
 
 ## 2. Write the variation
 
@@ -65,8 +65,14 @@ The tool runs this code only for visitors in that variation. The original needs 
 
 **The tool changes the page after navigation without a reload.** Swapkit instances stay live until reverted. Revert the old variation when you leave the page it belonged to, then create the new one.
 
-**Does Swapkit need jQuery?** No. Some tools expose their own copy of jQuery. If you use it, wait for it first. Swapkit 0.2.0 adds `sk.waitForGlobal("jQuery")` for that, and until then you can poll for `window.jQuery` yourself.
+**Does Swapkit need jQuery?** No. Some tools expose their own copy of jQuery. If you use it, wait for it first. Use `sk.waitForGlobal("jQuery")` for that, which needs Swapkit 0.2.0 or newer.
 
-## 6. Features that need a newer Swapkit
+## 6. Helpers added in 0.2.0
 
-The template uses only what Swapkit 0.1.0 has. These helpers arrive in 0.2.0 and are not on npm yet: `waitForGlobal` (wait for jQuery or a plugin), `onMedia` (run code at a breakpoint), and `log` (debug messages with `?swap_debug=1`). Until then, use a build from this repository for them.
+The template uses only what every version has. Swapkit 0.2.0 adds helpers that suit testing-tool work:
+
+- `sk.waitForGlobal("jQuery")` waits for jQuery or a plugin, and also accepts a function such as `() => window.jQuery || window.convert.$`.
+- `sk.onMedia("(max-width: 749px)", fn)` runs code at a breakpoint and stops on revert.
+- `sk.log(...)` prints debug messages when the page address has `?swap_debug=1`.
+
+See [API.md](API.md) for each.

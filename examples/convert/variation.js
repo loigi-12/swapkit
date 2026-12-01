@@ -1,11 +1,11 @@
 /* Swapkit variation template for a testing tool such as Convert.
    Paste this into the variation's custom JavaScript. Change the three settings, then write your change in build().
-   Needs Swapkit 0.1.0 or newer. It loads Swapkit from the CDN once, then runs the variation. */
+   Needs Swapkit 0.1.0 or newer (the address below pins 0.2.0). It loads Swapkit from the CDN once, then runs the variation. */
 (function () {
   // ===== Settings ===========================================================================
   var VARIATION_ID = "pdp-badges-v1";            // unique for every variation, for example experience name + variation
   var TARGET = ".product-form__buttons";         // the element the change attaches to
-  var SWAPKIT_URL = "https://cdn.jsdelivr.net/npm/swapkit@0.1.0/dist/swapkit.iife.js";
+  var SWAPKIT_URL = "https://cdn.jsdelivr.net/npm/swapkit@0.2.0/dist/swapkit.iife.js";
 
   // ===== Your change ========================================================================
   // Everything you change goes through `sk`, so sk.revert() can put the page back exactly as it was.
