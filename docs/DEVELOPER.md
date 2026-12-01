@@ -15,9 +15,10 @@ For the public API alone, see [API.md](API.md). For short usage patterns, see [r
    - [index.ts](#61-srcindexts)
    - [swap.ts](#62-srcswapts)
    - [dom.ts](#63-srcdomts)
-   - [wait.ts](#64-srcwaitts)
+   - [wait.ts](#64-srcwaitts) (`waitFor`, `waitForGlobal`)
    - [bucket.ts](#65-srcbucketts)
    - [track.ts](#66-srctrackts)
+   - [debug.ts and onMedia](#69-srcdebugts-and-onmedia)
    - [flicker.ts](#67-srcflickerts)
    - [shopify/](#68-srcshopify)
 7. [Design decisions and trade-offs](#7-design-decisions-and-trade-offs)
@@ -124,7 +125,7 @@ Every helper that changes the page does two things in one call: it makes the cha
 ### Three ideas that run through the whole codebase
 
 1. **One instance per variation.** State (the undo list, the `once` keys, the pending waits) lives inside the instance created by `create()`. There is no shared global list, so two variations cannot revert each other.
-2. **Observe, do not poll.** Waiting for an element uses a `MutationObserver`. It reacts when the page changes and costs nothing while the page is idle.
+2. **Observe, do not poll.** Waiting for an element uses a `MutationObserver`. It reacts when the page changes and costs nothing while the page is idle. The one exception is `waitForGlobal`: a script defining a global does not change the DOM, so there is nothing to observe and it has to check on a timer. It is kept separate, and the docs say to use `waitFor` for elements.
 3. **Failsafes everywhere.** Anything that could leave the page worse than before has an upper bound: `waitFor` times out, `antiFlicker` removes itself after a timeout, a cleanup that throws does not stop the others, and storage failures never throw.
 
 ### Module map
@@ -134,9 +135,10 @@ index.ts ── exports the public API and the default instance
    │
    ├── swap.ts ──── create(): builds an instance from the pieces below
    │      ├── dom.ts ───── css, insert, text, attr, classes, style (+ their undos)
-   │      ├── wait.ts ──── waitFor (standalone), wrapped per instance
+   │      ├── wait.ts ──── waitFor and waitForGlobal (standalone), wrapped per instance
    │      ├── bucket.ts ── sticky variant assignment
    │      ├── track.ts ─── event fan-out (dataLayer, gtag, window event, callback)
+   │      ├── debug.ts ─── debug switch and log (sk.log, and the library's own logging)
    │      └── flicker.ts ─ antiFlicker
    │
    └── shopify/ ──── cart.ts, product.ts, currency.ts  (independent of instances)
@@ -152,9 +154,10 @@ swapkit/
     index.ts          public exports and the default instance
     swap.ts           create(), the Swap type, per-instance state
     dom.ts            the six undoable DOM helpers
-    wait.ts           waitFor
+    wait.ts           waitFor, waitForGlobal
     bucket.ts         bucket (sticky assignment)
     track.ts          sendTrack (event fan-out)
+    debug.ts          isDebug, debugLog (the debug switch)
     flicker.ts        antiFlicker
     shopify/
       index.ts        the `shopify` object and its types
@@ -252,7 +255,7 @@ export function create(opts: { id: string; onTrack?: TrackCallback; eventPrefix?
 
 **`create()` returns the same instance for a live id.** Without this, a snippet that a testing tool loads twice would build two instances and apply the change twice. The registry (`instances`) makes the second call a no-op. After `revert()` the id is removed from the registry, so it can be created again.
 
-**`waitFor` is wrapped.** The standalone `waitFor` knows nothing about instances. The instance version combines its own `controller.signal` with any signal the caller passes (`anySignal`), so `revert()` rejects every pending wait. Without that, an element that appears after revert would still get changed on a page that was already put back.
+**`waitFor` and `waitForGlobal` are wrapped.** The standalone versions know nothing about instances. The instance versions combine their own `controller.signal` with any signal the caller passes (`anySignal`), so `revert()` rejects every pending wait. Without that, an element that appears after revert would still get changed on a page that was already put back.
 
 **`revert()` order of operations:**
 
@@ -320,6 +323,19 @@ The extra `getAttribute` call is there because of a real bug found in Chrome by 
 **Why `MutationObserver` and not `setInterval`.** Polling every 10 ms keeps running whether or not anything changed, and it gives up silently after a fixed time. The observer only runs when the DOM changes, and the timeout rejects with a message the author can read.
 
 **The `visible` option.** `isVisible` walks from the element up through its ancestors and returns false if any has the `hidden` attribute or `display: none`. `visibility: hidden` is checked on the element itself, because the property is inherited and checking it on ancestors would double-count. When `visible` is set the observer also watches `style`, `class` and `hidden` attribute changes, because an element can become visible without any node being added. This uses computed styles rather than layout, so it works in jsdom as well as in a browser.
+
+#### `waitForGlobal`
+
+`waitForGlobal(source, { timeout, signal })` resolves with a value that a script defines later, such as `jQuery` or `jQuery.fn.slick`. It was added after the slick recipe showed that waiting for jQuery or a plugin is something almost every variation does, and a helper copied into each variation did not stop on `revert()`.
+
+- `source` is a dotted path from `window`, or a function returning the value. The path is walked key by key and stops at `null` or `undefined`. A function that throws counts as "not ready", so `() => window.convert.$` is safe.
+- It resolves as soon as the value is **truthy**.
+- **Why it polls.** A script appearing does not change the DOM, so a `MutationObserver` cannot see it. The code checks once at once, then every 50 ms with a chained `setTimeout`, until the timeout. A chained timeout is used, not `setInterval`, so a slow check cannot overlap the next one.
+- `finish()` clears both timers and the abort listener, so nothing keeps running after it settles.
+- The error message names the path, or "a custom check" for a function source.
+- The instance version shares the same cancellation as `waitFor`, so `revert()` stops it.
+
+**Cost.** About 0.2 KB gzipped. It is the only timer-based code in the library, which is why `waitFor` stays observer-based.
 
 ### 6.5 `src/bucket.ts`
 
@@ -413,6 +429,32 @@ Each candidate is normalized by `normalize()`, which requires a numeric `id` and
 
 `currency.format(cents, { currency, locale })` divides by 100 and uses `Intl.NumberFormat`, so decimal places follow the currency (JPY none, BHD three). The currency defaults to `Shopify.currency.active`, then `USD`. The locale defaults to `Shopify.locale`, then the page's `lang`. Bad input throws a readable message.
 
+### 6.9 `src/debug.ts` and `onMedia`
+
+#### Debug logging
+
+`isDebug()` is true when the page address has `?swap_debug=` with any value other than empty, `0` or `false`, or when `localStorage.swap_debug === "1"`. The address wins, so `?swap_debug=0` turns it off even when storage says on. Every read is in a `try`, so blocked storage or a missing location just means "off".
+
+`debugLog(id, args)` prints `[swapkit:<id>] ...args` only when `isDebug()` is true. The check runs on each call rather than once at load, so switching it on in the console works without a reload. It is cheap: a URL lookup and one storage read.
+
+`sk.log` is that function bound to the instance id. The instance also logs its own actions (created, `once` skipped, `track`, `waitFor` and `waitForGlobal` results, `onMedia` setup, and `revert` with the number of undos). That is the part that helps a variation author, because it shows what ran without adding any code.
+
+**Why this design.** Variations run on live stores, so logging has to be off for visitors by default and switchable by the person debugging, in the page they are looking at. A URL flag does that with no tools. No secret key is needed, because the output contains nothing sensitive: ids, selectors and counts.
+
+#### `onMedia(query, fn)`
+
+Implemented inside `create()` in `swap.ts`, because it needs the instance's undo list:
+
+1. Validate the query is a non-empty string.
+2. `window.matchMedia(query)` and add a `change` listener that calls `fn(event.matches)` inside a `try`, so one failing callback does not break later changes.
+3. Register the removal as an undo **before** the first call, so a first call that throws still leaves nothing behind after `revert()`.
+4. Call `fn(mq.matches)` once, immediately.
+5. Return a `stop` function guarded by a flag, so calling it twice is safe.
+
+**Why it takes a query string.** A string such as `(max-width: 749px)` already says `min` or `max` and can express anything a media query can (orientation, `prefers-reduced-motion`). A `(width, "max")` pair would be less general and no shorter.
+
+**Why it exists as a helper.** Switching markup at a breakpoint is common in variations. Without a helper, each author writes the listener and has to remember to remove it, which is the mistake `revert()` is meant to prevent.
+
 ## 7. Design decisions and trade-offs
 
 | Decision | Why | Cost |
@@ -421,7 +463,10 @@ Each candidate is normalized by `normalize()`, which requires a numeric `id` and
 | `create()` returns the live instance for an id | A script loaded twice is harmless. | An id must be unique per variation, or two variations would share state. |
 | Restore whole attributes for `class` and `style` | Reversing individual adds and removes breaks when changes overlap. | A third party that changes the same attribute between apply and revert would be overwritten on revert. |
 | Keep child nodes for `text` | Inner markup comes back exactly. | The saved nodes stay referenced until revert. |
-| `MutationObserver`, not polling | No idle cost, readable timeout. | The observer sees every DOM change on busy pages. It stops as soon as the wait ends. |
+| `MutationObserver`, not polling, for elements | No idle cost, readable timeout. | The observer sees every DOM change on busy pages. It stops as soon as the wait ends. |
+| Debug logging off unless `?swap_debug=1` or `localStorage.swap_debug` | Visitors never see logs, and the person debugging can switch it on in the page they are looking at. | The check runs on each log call. It is a URL lookup and one storage read. |
+| `onMedia` takes a media query string | Covers any media query, not only widths. | The author writes the query. |
+| Polling for `waitForGlobal` only | Nothing can be observed when a script defines a global. | A check every 50 ms until the timeout. It is capped and stops on revert. |
 | Reject pending waits on revert | Nothing is injected after the page is put back. | Code that awaits a wait must handle `SwapRevertedError`. The recipes show this. |
 | Always-on timeout for `antiFlicker` | A bug cannot leave a blank page. | Visitors may see the original after the timeout if the variation is slow. |
 | Three storage layers in `bucket` | Sticky even with blocked storage. | Slightly more code, and the cookie is a small extra write. |
@@ -448,6 +493,8 @@ jsdom is a simulation. It has no layout, and it does not reproduce browser quirk
 | File | Covers |
 |---|---|
 | `dom.test.ts` | The undo of every helper, including an element with no `style` or `class` attribute, stacked changes to one element, `once`, `onRevert` order, a cleanup that throws, and two instances not reverting each other. |
+| `log-media.test.ts` | `sk.log` silent by default, switched on by the address or by storage, the address winning, blocked storage, the library's own log lines, `onMedia` first call and changes, `stop()`, revert, a throwing callback, and a bad query. |
+| `waitglobal.test.ts` | Resolve now, later and by dotted path, a throwing function, timeout messages, abort, bad input, timers cleaned up, and cancellation on revert. |
 | `wait.test.ts` | Resolve now and later, timeout message (fake timers), `root`, `visible`, abort signals, observer disconnect, and cancellation on revert. |
 | `bucket.test.ts` | Weighted split, stickiness, cookie fallback, blocked storage and cookies, URL forcing, invalid forced and saved letters, and input errors. |
 | `track.test.ts` | `dataLayer` creation and append, `gtag`, the window event, the callback, isolation of failing destinations, and the custom prefix. |
@@ -472,6 +519,8 @@ Highlights:
 - A pending `waitFor` does not inject after revert.
 - `bucket` sticky across reloads, forced with the URL, sticky with `localStorage` blocked, and both groups seen across fresh visitors.
 - `antiFlicker` really hides the element (checked with computed opacity) and the failsafe shows it again.
+- `waitForGlobal` resolves when a script defines the global later, times out readably, and stops on revert.
+- `onMedia` follows real viewport changes and stops on revert, and `log` prints only with `?swap_debug=1`.
 - Cart calls go to the right endpoints with the shop's cookie and no auth header, using intercepted routes.
 
 The e2e tests use the Chrome already installed on the machine (`channel: "chrome"`), so no browser is downloaded. They run only where Chrome is installed, which is why they are not part of plain `npm run check`.
