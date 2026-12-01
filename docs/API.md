@@ -100,6 +100,68 @@ $(gallery).slick({ slidesToShow: 1 });
 - Only load scripts you trust. A script runs with the same access as the page. Pin versions in CDN addresses, and use `integrity` where you can. A store's Content Security Policy can block a host, which shows up as the "blocked" error.
 - It loads a file by URL. Swapkit has no helper that runs a string of code, because that needs `eval` or an inline script, which strict Content Security Policies block.
 
+### Samples for `sk.script`
+
+**Load one script and use it**
+
+```js
+const sk = swapkit.create({ id: "gallery" });
+
+await sk.script("https://cdn.jsdelivr.net/npm/slick-carousel@1.8.1/slick/slick.min.js");
+$(".gallery").slick({ slidesToShow: 1 });
+```
+
+**Load it only if it is missing**
+
+```js
+const $ = await sk.waitForGlobal("jQuery");
+if (!$.fn.slick) {
+  await sk.script("https://cdn.jsdelivr.net/npm/slick-carousel@1.8.1/slick/slick.min.js");
+}
+```
+
+**In order, when the second needs the first**
+
+```js
+await sk.script("https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js");
+await sk.script("https://cdn.jsdelivr.net/npm/slick-carousel@1.8.1/slick/slick.min.js");  // needs jQuery
+```
+
+**In parallel, when they do not depend on each other**
+
+```js
+await Promise.all([
+  sk.script("https://cdn.jsdelivr.net/npm/dayjs@1.11.13/dayjs.min.js"),
+  sk.script("https://cdn.jsdelivr.net/npm/lodash@4.17.21/lodash.min.js"),
+]);
+```
+
+**With an integrity hash**
+
+The browser refuses the file if its contents do not match the hash, so a changed or tampered file never runs:
+
+```js
+await sk.script("https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js", {
+  integrity: "sha384-1H217gwSVyLSIfaLxHbE7dRb3v4mYCKbpQvzx0cegeju1MVsGrX5xXxAvs/HgeFs",
+});
+```
+
+To get the hash for your own file: `curl -sL <url> | openssl dgst -sha384 -binary | openssl base64 -A`, then put `sha384-` in front. A wrong hash rejects with the same "could not load script" error as a missing file, and nothing from the file runs.
+
+**Handle a failure and a slow host**
+
+```js
+try {
+  await sk.script("https://cdn.example.com/widget.js", { timeout: 4000 });
+} catch (err) {
+  if (err.name === "SwapRevertedError") return;   // reverted on purpose
+  console.error(err);                              // "swapkit: timed out after 4000ms loading script ..."
+  sk.revert();                                     // never leave a half-applied change
+}
+```
+
+All of these were run in Chrome: the integrity hash is the real one for jQuery 3.7.1, a wrong hash was refused, and the in-order and parallel loads defined their libraries.
+
 ## Media queries: `sk.onMedia(query, fn)`
 
 Calls `fn(matches)` now, then again whenever the media query starts or stops matching. `query` is any standard media query string.

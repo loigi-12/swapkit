@@ -155,7 +155,7 @@ sk.once("build", async () => {
 });
 ```
 
-`sk.script` resolves once the script has run. If it cannot load, it rejects with a clear message, so wrap it in the same `try` and `revert()` as the rest of the variation.
+`sk.script` resolves once the script has run. If it cannot load, it rejects with a clear message, so wrap it in the same `try` and `revert()` as the rest of the variation. See "Samples for `sk.script`" in [API.md](API.md) for loading in order, in parallel, and with an integrity hash.
 
 ## A slick carousel (or any jQuery plugin)
 
