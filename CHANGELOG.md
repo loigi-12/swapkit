@@ -2,11 +2,15 @@
 
 All notable changes to Swapkit. Versions follow [semantic versioning](https://semver.org/): new features raise the minor version, fixes raise the patch.
 
-## Unreleased
+## 0.3.0
 
 Added
 - `sk.js(code)`: run a string of JavaScript on the page, the counterpart of `css`. It runs in its own function, rethrows the code's errors, removes its tag on `revert()`, and reports a page whose Content Security Policy blocks inline scripts. What the code already did is not undone, so wire buttons inside HTML you inserted.
 - `sk.script(src, opts)`: load an external script and resolve once it has run. The tag is removed on `revert()`. Supports `timeout` and a Subresource Integrity `integrity` hash.
+
+Also in this release: two Dawn examples that use the new helpers (`dawn-size-help`, `dawn-ships-by`).
+
+Size: the browser build is about 4.76 KB gzipped (limit 5 KB).
 
 ## 0.2.0
 
