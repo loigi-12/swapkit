@@ -1,6 +1,6 @@
 {
   "name": "swapkit",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Safe, undoable A/B test variations for Shopify themes.",
   "keywords": [
     "ab-testing",

@@ -4,7 +4,7 @@ A small JavaScript library that makes A/B test variations on Shopify themes safe
 
 Themes re-render, lazy-load and differ from one another, so variation code is fragile: the element is not there yet, the page flickers, the code runs twice, and there is no clean way back. Swapkit gives variation authors a few primitives so those mistakes cannot happen.
 
-Install: `npm install swapkit`. Version 0.2.0.
+Install: `npm install swapkit`. Version 0.3.0.
 
 ## What it gives you
 
