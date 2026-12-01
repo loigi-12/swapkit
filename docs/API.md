@@ -33,6 +33,7 @@ Every method that changes the page records how to undo it. `revert()` runs the u
 | `once(key, fn)` | Runs `fn` the first time for this key and returns its result. Later calls return `undefined`. | The keys are cleared by `revert()`. |
 | `onRevert(fn)` | Registers your own cleanup, for example removing an event listener. | Runs during `revert()`. |
 | `waitFor(selector, opts)` | Same as the standalone `waitFor`, and cancelled by `revert()`. | |
+| `waitForGlobal(source, opts)` | Same as the standalone `waitForGlobal`, and cancelled by `revert()`. | |
 | `track(name, data)` | See Tracking. | |
 | `bucket(testId, split)` | See Bucketing. | |
 | `antiFlicker(css, opts)` | Like the standalone version, and also removed by `revert()`. | |
@@ -52,6 +53,27 @@ Resolves with the first matching element, waiting for it to appear. It uses a Mu
 | `signal` | none | An `AbortSignal` that rejects the wait early. |
 
 On timeout it rejects with `swapkit: timed out after 5000ms waiting for ".selector"`. When called on an instance, a pending wait rejects with an error named `SwapRevertedError` if the variation is reverted first, so nothing is injected into a page that was already put back.
+
+## `waitForGlobal(source, opts)`
+
+Resolves with a value that a script defines later, such as jQuery or one of its plugins, once the value is truthy.
+
+```js
+const $ = await sk.waitForGlobal("jQuery");
+await sk.waitForGlobal("jQuery.fn.slick");                       // a dotted path from window
+await sk.waitForGlobal(() => window.jQuery || window.convert.$); // or a function
+```
+
+- `source` is a dotted path from `window`, or a function that returns the value. A function that throws counts as "not there yet", so `() => window.convert.$` is safe before `convert` exists.
+- It resolves with the value, so `const $ = await sk.waitForGlobal("jQuery")` works.
+- A script appearing does not change the DOM, so there is nothing to observe. It checks every 50 ms until the timeout. Use `waitFor` for elements, and this only for scripts.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `timeout` | `5000` | Milliseconds before giving up. |
+| `signal` | none | An `AbortSignal` that rejects the wait early. |
+
+On timeout it rejects with `swapkit: timed out after 5000ms waiting for global "jQuery.fn.slick"`. For a function source the message says `a custom check`. A bad `source` (an empty string, or something that is not a string or function) rejects at once. On an instance, a pending wait rejects with `SwapRevertedError` if the variation is reverted first.
 
 ## Bucketing: `bucket(testId, split = [50, 50])`
 

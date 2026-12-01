@@ -2,11 +2,13 @@ import { createDom } from "./dom";
 import { antiFlicker, type AntiFlicker } from "./flicker";
 import { bucket } from "./bucket";
 import { sendTrack, type TrackCallback } from "./track";
-import { waitFor, type WaitOptions } from "./wait";
+import { waitFor, waitForGlobal, type WaitGlobalOptions, type WaitOptions } from "./wait";
 
 export interface Swap {
   readonly id: string;
   waitFor<T extends Element = Element>(selector: string, opts?: WaitOptions): Promise<T>;
+  /** Wait for a script to define a global, such as "jQuery.fn.slick". Cancelled by revert(). */
+  waitForGlobal<T = unknown>(source: string | (() => unknown), opts?: WaitGlobalOptions): Promise<T>;
   css(text: string): HTMLStyleElement;
   insert(ref: Element, position: InsertPosition, content: string | Element): Element;
   text(el: Element, value: string): Element;
@@ -52,6 +54,11 @@ export function create(opts: { id: string; onTrack?: TrackCallback; eventPrefix?
     waitFor(selector, wopts = {}) {
       const signal = wopts.signal ? anySignal(controller.signal, wopts.signal) : controller.signal;
       return waitFor(selector, { ...wopts, signal });
+    },
+
+    waitForGlobal(source, wopts = {}) {
+      const signal = wopts.signal ? anySignal(controller.signal, wopts.signal) : controller.signal;
+      return waitForGlobal(source, { ...wopts, signal });
     },
 
     once(key, fn) {

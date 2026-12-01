@@ -293,3 +293,36 @@ test.describe("shopify", () => {
     expect(out.eur.replace(/\s/g, " ")).toBe("19,99 €");
   });
 });
+
+test.describe("waitForGlobal", () => {
+  test("resolves when a script defines the global later", async ({ page }) => {
+    await open(page);
+    const result = await page.evaluate(async () => {
+      setTimeout(() => { (window as any).lateLib = { fn: {} }; setTimeout(() => { (window as any).lateLib.fn.plugin = () => "ok"; }, 200); }, 200);
+      const plugin = await swapkit.waitForGlobal("lateLib.fn.plugin", { timeout: 3000 });
+      return plugin();
+    });
+    expect(result).toBe("ok");
+  });
+
+  test("times out with a readable message", async ({ page }) => {
+    await open(page);
+    const msg = await page.evaluate(() => swapkit.waitForGlobal("neverDefined", { timeout: 200 }).then(() => "resolved", (e: Error) => e.message));
+    expect(msg).toContain('timed out after 200ms waiting for global "neverDefined"');
+  });
+
+  test("a pending wait stops on revert and the global arriving later does nothing", async ({ page }) => {
+    await open(page);
+    const out = await page.evaluate(async () => {
+      const sk = swapkit.create({ id: "wg" });
+      let ran = false;
+      const p = sk.waitForGlobal("lateTool").then(() => { ran = true; return "resolved"; }, (e: Error) => e.name);
+      sk.revert();
+      const outcome = await p;
+      (window as any).lateTool = {};
+      await new Promise((r) => setTimeout(r, 200));
+      return { outcome, ran };
+    });
+    expect(out).toEqual({ outcome: "SwapRevertedError", ran: false });
+  });
+});

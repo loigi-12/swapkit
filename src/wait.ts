@@ -71,6 +71,77 @@ export function waitFor<T extends Element = Element>(selector: string, opts: Wai
   });
 }
 
+export interface WaitGlobalOptions {
+  /** Milliseconds before giving up. Default 5000. */
+  timeout?: number;
+  /** Reject early when this signal aborts. */
+  signal?: AbortSignal;
+}
+
+function readPath(path: string): unknown {
+  let value: unknown = window;
+  for (const key of path.split(".")) {
+    if (value === null || value === undefined) return undefined;
+    value = (value as Record<string, unknown>)[key];
+  }
+  return value;
+}
+
+/**
+ * Resolve with a value that a script defines later, such as jQuery or a plugin, once it is truthy.
+ * `source` is a dotted path from window ("jQuery.fn.slick") or a function that returns the value.
+ * A function that throws counts as "not there yet", so `() => window.convert.$` is safe to use.
+ *
+ * A script appearing does not change the DOM, so there is nothing to observe. This checks every 50 ms
+ * until the timeout. Use waitFor for elements.
+ */
+export function waitForGlobal<T = unknown>(source: string | (() => unknown), opts: WaitGlobalOptions = {}): Promise<T> {
+  const { timeout = 5000, signal } = opts;
+  if (typeof source === "string" ? !source : typeof source !== "function") {
+    return Promise.reject(new Error("swapkit: waitForGlobal() needs a dotted path or a function"));
+  }
+  const read = (): unknown => {
+    try {
+      return typeof source === "string" ? readPath(source) : source();
+    } catch {
+      return undefined;
+    }
+  };
+  const label = typeof source === "string" ? `"${source}"` : "a custom check";
+
+  return new Promise<T>((resolve, reject) => {
+    const first = read();
+    if (first) return resolve(first as T);
+    if (signal?.aborted) return reject(abortError(signal));
+
+    let poll: ReturnType<typeof setTimeout>;
+    let timer: ReturnType<typeof setTimeout>;
+    const finish = () => {
+      clearTimeout(poll);
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+    };
+    const onAbort = () => {
+      finish();
+      reject(abortError(signal as AbortSignal));
+    };
+    const tick = () => {
+      const value = read();
+      if (value) {
+        finish();
+        resolve(value as T);
+      } else poll = setTimeout(tick, 50);
+    };
+
+    signal?.addEventListener("abort", onAbort);
+    timer = setTimeout(() => {
+      finish();
+      reject(new Error(`swapkit: timed out after ${timeout}ms waiting for global ${label}`));
+    }, timeout);
+    poll = setTimeout(tick, 50);
+  });
+}
+
 function abortError(signal: AbortSignal): Error {
   const reason = signal.reason;
   if (reason instanceof Error) return reason;
