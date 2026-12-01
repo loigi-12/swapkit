@@ -34,6 +34,8 @@ Every method that changes the page records how to undo it. `revert()` runs the u
 | `onRevert(fn)` | Registers your own cleanup, for example removing an event listener. | Runs during `revert()`. |
 | `waitFor(selector, opts)` | Same as the standalone `waitFor`, and cancelled by `revert()`. | |
 | `waitForGlobal(source, opts)` | Same as the standalone `waitForGlobal`, and cancelled by `revert()`. | |
+| `onMedia(query, fn)` | See Media queries. | Removes the listener. |
+| `log(...args)` | See Debug logging. | |
 | `track(name, data)` | See Tracking. | |
 | `bucket(testId, split)` | See Bucketing. | |
 | `antiFlicker(css, opts)` | Like the standalone version, and also removed by `revert()`. | |
@@ -74,6 +76,35 @@ await sk.waitForGlobal(() => window.jQuery || window.convert.$); // or a functio
 | `signal` | none | An `AbortSignal` that rejects the wait early. |
 
 On timeout it rejects with `swapkit: timed out after 5000ms waiting for global "jQuery.fn.slick"`. For a function source the message says `a custom check`. A bad `source` (an empty string, or something that is not a string or function) rejects at once. On an instance, a pending wait rejects with `SwapRevertedError` if the variation is reverted first.
+
+## Media queries: `sk.onMedia(query, fn)`
+
+Calls `fn(matches)` now, then again whenever the media query starts or stops matching. `query` is any standard media query string.
+
+```js
+sk.onMedia("(max-width: 749px)", (isMobile) => {
+  if (isMobile) { /* show the mobile version */ } else { /* show the desktop version */ }
+});
+```
+
+- The first call happens at once with the current state, so you do not need a separate "initial check".
+- It returns a function that stops listening early. Calling it twice is safe.
+- `revert()` stops it too, so the listener cannot outlive the variation.
+- A callback that throws on a later change is logged with `console.error` and does not stop future changes. If the first call throws, the error reaches you and the listener is still removed on revert.
+- An empty or non-string query throws `swapkit: onMedia() needs a media query string`.
+
+Changes you make inside `fn` through `sk` (such as `sk.insert`) are undone by `revert()` like any other. If you remove one yourself when the query stops matching, the undo is harmless.
+
+## Debug logging: `sk.log(...args)`
+
+Prints `[swapkit:<id>] ...args` to the console, but only when debugging is switched on in that browser. Real visitors never see it.
+
+| Way to switch it on | How |
+|---|---|
+| In the address | Add `?swap_debug=1` to the page URL. `?swap_debug=0` forces it off. |
+| In the browser | Run `localStorage.swap_debug = "1"` in the console. Remove it to turn it off. |
+
+When debugging is on, Swapkit also logs its own actions for that instance: it was created, `once` skipped a repeat, a `track` call, a `waitFor` or `waitForGlobal` that found its target or failed, an `onMedia` setup, and `revert` with the number of undos it ran. When it is off, none of this runs beyond a cheap check.
 
 ## Bucketing: `bucket(testId, split = [50, 50])`
 

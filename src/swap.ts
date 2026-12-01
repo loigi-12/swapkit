@@ -1,3 +1,4 @@
+import { debugLog } from "./debug";
 import { createDom } from "./dom";
 import { antiFlicker, type AntiFlicker } from "./flicker";
 import { bucket } from "./bucket";
@@ -15,6 +16,13 @@ export interface Swap {
   attr(el: Element, name: string, value: string | null): Element;
   classes(el: Element, change: { add?: string[]; remove?: string[] }): Element;
   style(el: HTMLElement, props: Record<string, string>): Element;
+  /** Print a message when debugging is on (?swap_debug=1 or localStorage.swap_debug = "1"). Silent otherwise. */
+  log(...args: unknown[]): void;
+  /**
+   * Call fn(matches) now and whenever the media query starts or stops matching, for example
+   * "(max-width: 749px)". Stops on revert(). Returns a function that stops it earlier.
+   */
+  onMedia(query: string, fn: (matches: boolean) => void): () => void;
   /** Run fn the first time for this id; later calls do nothing until revert(). */
   once<T>(id: string, fn: () => T): T | undefined;
   /** Register your own cleanup, for example to remove an event listener. */
@@ -47,22 +55,70 @@ export function create(opts: { id: string; onTrack?: TrackCallback; eventPrefix?
   const register = (undo: () => void) => void cleanups.push(undo);
   let controller = new AbortController();
 
+  const log = (...args: unknown[]) => debugLog(id, args);
   const swap: Swap = {
     id,
     ...createDom(id, register),
 
-    waitFor(selector, wopts = {}) {
+    waitFor<T extends Element = Element>(selector: string, wopts: WaitOptions = {}) {
       const signal = wopts.signal ? anySignal(controller.signal, wopts.signal) : controller.signal;
-      return waitFor(selector, { ...wopts, signal });
+      return waitFor<T>(selector, { ...wopts, signal }).then(
+        (el) => {
+          log(`waitFor "${selector}" found`);
+          return el;
+        },
+        (err) => {
+          log(`waitFor "${selector}" failed: ${(err as Error).message}`);
+          throw err;
+        },
+      );
     },
 
-    waitForGlobal(source, wopts = {}) {
+    waitForGlobal<T = unknown>(source: string | (() => unknown), wopts: WaitGlobalOptions = {}) {
       const signal = wopts.signal ? anySignal(controller.signal, wopts.signal) : controller.signal;
-      return waitForGlobal(source, { ...wopts, signal });
+      const label = typeof source === "string" ? `"${source}"` : "check";
+      return waitForGlobal<T>(source, { ...wopts, signal }).then(
+        (value) => {
+          log(`waitForGlobal ${label} found`);
+          return value;
+        },
+        (err) => {
+          log(`waitForGlobal ${label} failed: ${(err as Error).message}`);
+          throw err;
+        },
+      );
+    },
+
+    log,
+
+    onMedia(query, fn) {
+      if (!query || typeof query !== "string") throw new Error("swapkit: onMedia() needs a media query string");
+      const mq = window.matchMedia(query);
+      const onChange = (event: MediaQueryListEvent) => {
+        try {
+          fn(event.matches);
+        } catch (err) {
+          console.error("swapkit: an onMedia callback failed", err);
+        }
+      };
+      mq.addEventListener("change", onChange);
+      let stopped = false;
+      const stop = () => {
+        if (stopped) return;
+        stopped = true;
+        mq.removeEventListener("change", onChange);
+      };
+      register(stop); // registered first, so a throwing first call still gets cleaned up
+      log(`onMedia "${query}" matches: ${mq.matches}`);
+      fn(mq.matches);
+      return stop;
     },
 
     once(key, fn) {
-      if (fired.has(key)) return undefined;
+      if (fired.has(key)) {
+        log(`once "${key}" skipped, already ran`);
+        return undefined;
+      }
       fired.add(key);
       return fn();
     },
@@ -70,6 +126,7 @@ export function create(opts: { id: string; onTrack?: TrackCallback; eventPrefix?
     onRevert: register,
 
     track(name, data) {
+      log(`track ${name}`, data ?? {});
       sendTrack(name, data, opts.onTrack, opts.eventPrefix);
     },
 
@@ -83,6 +140,7 @@ export function create(opts: { id: string; onTrack?: TrackCallback; eventPrefix?
 
     revert() {
       // Stop pending waits first, so nothing is injected after the page was put back.
+      log(`revert: running ${cleanups.length} undo${cleanups.length === 1 ? "" : "s"}`);
       const c = controller;
       controller = new AbortController();
       c.abort(Object.assign(new Error("swapkit: variation was reverted"), { name: "SwapRevertedError" }));
@@ -100,6 +158,7 @@ export function create(opts: { id: string; onTrack?: TrackCallback; eventPrefix?
   };
 
   instances.set(id, swap);
+  log("created");
   return swap;
 }
 

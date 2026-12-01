@@ -326,3 +326,34 @@ test.describe("waitForGlobal", () => {
     expect(out).toEqual({ outcome: "SwapRevertedError", ran: false });
   });
 });
+
+test.describe("onMedia and log", () => {
+  test("onMedia follows real viewport changes and stops on revert", async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await open(page);
+    await page.evaluate(() => {
+      const sk = swapkit.create({ id: "mm" });
+      (window as any).__seen = [];
+      sk.onMedia("(max-width: 749px)", (m: boolean) => (window as any).__seen.push(m));
+    });
+    await page.setViewportSize({ width: 500, height: 700 });
+    await page.waitForFunction(() => (window as any).__seen.length === 2);
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await page.waitForFunction(() => (window as any).__seen.length === 3);
+    await page.evaluate(() => swapkit.create({ id: "mm" }).revert());
+    await page.setViewportSize({ width: 400, height: 700 });
+    await page.waitForTimeout(250);
+    expect(await page.evaluate(() => (window as any).__seen)).toEqual([false, true, false]);
+  });
+
+  test("log is silent normally and prints with ?swap_debug=1", async ({ page }) => {
+    const logs: string[] = [];
+    page.on("console", (m) => m.type() === "log" && logs.push(m.text()));
+    await open(page);
+    await page.evaluate(() => swapkit.create({ id: "quiet" }).log("nothing"));
+    expect(logs.filter((l) => l.includes("swapkit:"))).toEqual([]);
+    await open(page, "product.html", "?swap_debug=1");
+    await page.evaluate(() => swapkit.create({ id: "loud" }).log("hello"));
+    expect(logs).toContain("[swapkit:loud] hello");
+  });
+});

@@ -9,6 +9,8 @@ Status: version 0.1 in progress. Not published to npm yet.
 ## What it gives you
 
 - `waitFor` resolves when an element appears. It uses a MutationObserver, not polling, and times out with a readable error. `waitForGlobal` does the same for a script that defines jQuery or a plugin later.
+- `onMedia` runs a function for a media query now and on every change, and stops on revert.
+- `log` prints debug messages only when `?swap_debug=1` is in the address, so visitors never see them.
 - `once` stops a variation running twice.
 - Every change (`css`, `insert`, `text`, `attr`, `classes`, `style`) records its own undo. `revert()` puts the page back exactly as it was.
 - `create({ id })` gives each variation its own undo list, so two variations on one page cannot revert each other.

@@ -113,28 +113,35 @@ For styling only, put a media query in `css()` and you are done. Revert removes 
 sk.css("@media (max-width: 749px) { .product-form__buttons { position: sticky; bottom: 0 } }");
 ```
 
-When the change needs different markup per screen size, use `matchMedia` and remove the listener on revert:
+When the change needs different markup per screen size, use `onMedia`:
 
 ```js
-const mq = window.matchMedia("(max-width: 749px)");
 let bar = null;
 
-const apply = (isMobile) => {
+sk.onMedia("(max-width: 749px)", (isMobile) => {
   if (isMobile && !bar) {
     bar = sk.insert(document.body, "beforeend", '<div class="swap-bar">Add to cart</div>');
   } else if (!isMobile && bar) {
     bar.remove();      // the undo registered by insert() is harmless if the node is already gone
     bar = null;
   }
-};
-const onChange = (event) => apply(event.matches);
-
-apply(mq.matches);                       // the current size, now
-mq.addEventListener("change", onChange); // and whenever it changes
-sk.onRevert(() => mq.removeEventListener("change", onChange));
+});
 ```
 
-`matchMedia` is built into the browser, so Swapkit does not wrap it. What Swapkit adds is the `onRevert` line, so the listener cannot outlive the variation.
+It runs once with the current screen size, then again whenever the size crosses the breakpoint. `revert()` stops it, so the listener cannot outlive the variation.
+
+## See what a variation is doing
+
+Add `?swap_debug=1` to the page address (or run `localStorage.swap_debug = "1"` in the console) and open the browser console. Swapkit prints what it does for each variation, for example:
+
+```
+[swapkit:gallery] created
+[swapkit:gallery] waitForGlobal "jQuery" found
+[swapkit:gallery] waitFor ".product__media-wrapper" found
+[swapkit:gallery] revert: running 4 undos
+```
+
+Add your own lines with `sk.log("slides built", count)`. Nothing is printed for visitors who have not switched it on, so you can leave `sk.log` calls in the shipped variation.
 
 ## A slick carousel (or any jQuery plugin)
 
