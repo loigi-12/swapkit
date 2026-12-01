@@ -357,3 +357,40 @@ test.describe("onMedia and log", () => {
     expect(logs).toContain("[swapkit:loud] hello");
   });
 });
+
+test.describe("script", () => {
+  test("loads and runs a script, then removes the tag on revert", async ({ page }) => {
+    await open(page);
+    const out = await page.evaluate(async () => {
+      const sk = swapkit.create({ id: "sc" });
+      const el = await sk.script("/lib.js");
+      const during = { ran: (window as any).__lib, tag: el.getAttribute("data-swap"), count: document.querySelectorAll("script[data-swap]").length };
+      sk.revert();
+      return { during, after: document.querySelectorAll("script[data-swap]").length, stillRan: (window as any).__lib };
+    });
+    expect(out).toEqual({ during: { ran: 1, tag: "sc", count: 1 }, after: 0, stillRan: 1 });
+  });
+
+  test("asking twice runs the script once", async ({ page }) => {
+    await open(page);
+    const ran = await page.evaluate(async () => {
+      const sk = swapkit.create({ id: "sc2" });
+      await Promise.all([sk.script("/lib.js"), sk.script("/lib.js")]);
+      return (window as any).__lib;
+    });
+    expect(ran).toBe(1);
+  });
+
+  test("a missing script rejects with a readable message and leaves no tag", async ({ page }) => {
+    errors.length = 0; // Chrome logs the failed request itself as a console error; that is expected here.
+    await open(page);
+    const out = await page.evaluate(async () => {
+      const sk = swapkit.create({ id: "sc3" });
+      const msg = await sk.script("/nope.js").then(() => "loaded", (e: Error) => e.message);
+      return { msg, tags: document.querySelectorAll("script[data-swap]").length };
+    });
+    expect(out.msg).toContain("could not load script /nope.js");
+    expect(out.tags).toBe(0);
+    errors.length = 0;
+  });
+});

@@ -142,7 +142,7 @@ export function waitForGlobal<T = unknown>(source: string | (() => unknown), opt
   });
 }
 
-function abortError(signal: AbortSignal): Error {
+export function abortError(signal: AbortSignal): Error {
   const reason = signal.reason;
   if (reason instanceof Error) return reason;
   const err = new Error("swapkit: wait cancelled");

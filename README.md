@@ -9,6 +9,7 @@ Install: `npm install swapkit`. Version 0.2.0.
 ## What it gives you
 
 - `waitFor` resolves when an element appears. It uses a MutationObserver, not polling, and times out with a readable error. `waitForGlobal` does the same for a script that defines jQuery or a plugin later.
+- `script` loads an external script, and removes its tag on revert.
 - `onMedia` runs a function for a media query now and on every change, and stops on revert.
 - `log` prints debug messages only when `?swap_debug=1` is in the address, so visitors never see them.
 - `once` stops a variation running twice.

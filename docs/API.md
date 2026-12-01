@@ -25,6 +25,7 @@ Every method that changes the page records how to undo it. `revert()` runs the u
 | Method | What it does | Undo |
 |---|---|---|
 | `css(text)` | Adds a `<style data-swap>` to the head. Returns the element. | Removes the style tag. |
+| `script(src, opts)` | Loads an external script. See Loading scripts. | Removes the script tag. |
 | `insert(ref, position, content)` | Inserts one element next to `ref`. `position` is `beforebegin`, `afterbegin`, `beforeend` or `afterend`. `content` is an HTML string with one root element, or an element. | Removes the inserted element. |
 | `text(el, value)` | Replaces the content of `el` with text. | Restores the original child nodes, markup included. |
 | `attr(el, name, value)` | Sets an attribute. A `null` value removes it. | Restores the previous value, or removes the attribute if there was none. |
@@ -76,6 +77,28 @@ await sk.waitForGlobal(() => window.jQuery || window.convert.$); // or a functio
 | `signal` | none | An `AbortSignal` that rejects the wait early. |
 
 On timeout it rejects with `swapkit: timed out after 5000ms waiting for global "jQuery.fn.slick"`. For a function source the message says `a custom check`. A bad `source` (an empty string, or something that is not a string or function) rejects at once. On an instance, a pending wait rejects with `SwapRevertedError` if the variation is reverted first.
+
+## Loading scripts: `sk.script(src, opts)`
+
+The script counterpart of `css`. It adds a `<script src>` tag to the head, waits for it to load and run, and resolves with the `<script>` element.
+
+```js
+await sk.script("https://cdn.jsdelivr.net/npm/slick-carousel@1.8.1/slick/slick.min.js");
+$(gallery).slick({ slidesToShow: 1 });
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `timeout` | `10000` | Milliseconds before giving up. |
+| `integrity` | none | A Subresource Integrity hash such as `"sha384-..."`. The browser refuses the file if it does not match. Also sets `crossorigin="anonymous"`. |
+
+- The tag is created with `createElement`, so it runs. A script tag parsed from an HTML string does not run, which is why `sk.insert(head, "beforeend", '<script src=...>')` is not a way to load a script.
+- The tag is marked `data-swap="<id>"` and removed on `revert()`. **Removing the tag does not unload code that already ran**, so a library you loaded stays in the page. That is harmless, and the next run can check for it before loading again.
+- Asking the same instance for the same URL again returns the same promise, so the script is added once. After a failed load, a new call tries again.
+- It does not check whether the library is already on the page. Do that yourself: `if (!window.jQuery.fn.slick) await sk.script(...)`. Loading a library that is already there, such as jQuery, can break the page.
+- On failure it rejects with `swapkit: could not load script <url> (blocked, missing or offline)`, or on timeout with `swapkit: timed out after 10000ms loading script <url>`. A pending load rejects with `SwapRevertedError` if the variation is reverted, and its tag is removed.
+- Only load scripts you trust. A script runs with the same access as the page. Pin versions in CDN addresses, and use `integrity` where you can. A store's Content Security Policy can block a host, which shows up as the "blocked" error.
+- It loads a file by URL. Swapkit has no helper that runs a string of code, because that needs `eval` or an inline script, which strict Content Security Policies block.
 
 ## Media queries: `sk.onMedia(query, fn)`
 
