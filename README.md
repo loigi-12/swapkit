@@ -72,6 +72,7 @@ The screenshots hide a third-party review popup that floats at the bottom left o
 
 - [Developer guide](docs/DEVELOPER.md): architecture, every source file, why it exists, tests, release
 - [API reference](docs/API.md)
+- [Using Swapkit with Convert, VWO or Intelligems](docs/convert.md), with a copy-paste template
 - [Recipes](docs/recipes.md)
 - [Dawn examples](examples/README.md): sticky add to cart, trust badges, free-shipping bar
 
