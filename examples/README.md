@@ -23,4 +23,4 @@ visitor session's cart, the same as clicking the theme's own button.
 
 ## Testing-tool template
 
-`convert/variation.js` is a blank starting point for a testing tool such as Convert. See [docs/convert.md](../docs/convert.md).
+`convert/variation.js` is a blank starting point for a testing tool such as Convert. See [docs/convert.md](../docs/convert.md). `convert/variation-no-id.js` is the same template for a tool that gives you no variation id; it builds the id from the variation's code. `convert/variation-jquery.js` is for a variation that needs jQuery (the page's own or `window.convert.$`) and needs Swapkit 0.2.0.

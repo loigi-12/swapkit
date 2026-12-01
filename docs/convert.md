@@ -38,6 +38,54 @@ The template already handles the awkward parts:
 
 The tool runs this code only for visitors in that variation. The original needs no code.
 
+### If your tool gives you no variation id
+
+The `id` is only a name, chosen in your own code. Swapkit never reads one from Convert or any other tool. It needs a name that stays the same when the same code runs twice, and differs between two variations on one page.
+
+You can invent one, as the template does (`"pdp-badges-v1"`). If you would rather not, use `examples/convert/variation-no-id.js`. It makes the id from the variation's own code:
+
+```js
+function idFromCode(fn) {
+  var text = String(fn), hash = 5381;
+  for (var i = 0; i < text.length; i++) hash = ((hash << 5) + hash + text.charCodeAt(i)) | 0;
+  return "v" + (hash >>> 0).toString(36);
+}
+var VARIATION_ID = idFromCode(build);   // for example "v12pineg"
+```
+
+- The same code always gives the same id, so a tool that runs it twice still gets one instance and one change.
+- Two different variations have different code, so they get different ids and never revert each other.
+- Editing the code changes the id. That is fine, because each page load starts fresh.
+
+To revert one from the console during testing, you do not need to know the id. Everything Swapkit adds carries it as `data-swap`:
+
+```js
+var id = document.querySelector("[data-swap]").getAttribute("data-swap");
+swapkit.create({ id: id }).revert();
+```
+
+Tested in Chrome: the same code run twice gave one change, two different variations were both applied, and reverting one left the other.
+
+### If your variation needs jQuery
+
+Plain changes (`css`, `insert`, `text`, `waitFor`) do not need jQuery, and Swapkit does not depend on it. Use jQuery only when your code does, for example to start a plugin such as slick.
+
+jQuery can be the page's own (`window.jQuery`) or the testing tool's copy (`window.convert.$`). Convert only runs your code once its own script is on the page, so a plain check is often enough. When jQuery might arrive later, wait for either one with `waitForGlobal` (Swapkit 0.2.0 or newer):
+
+```js
+var $ = await sk.waitForGlobal(function () {
+  return window.jQuery || (window.convert && window.convert.$);
+}, { timeout: 8000 });
+```
+
+`examples/convert/variation-jquery.js` is a ready template. It waits for jQuery, builds the change, and removes the jQuery click handler on revert with `sk.onRevert`. A plugin needs its own teardown in the same way (`$(el).slick("unslick")`).
+
+- If neither jQuery turns up before the timeout, the template logs `swapkit: timed out after 8000ms waiting for global a custom check`, reverts, and leaves nothing behind.
+- `window.convert` and `convert.$` are the names used in the Convert-style template this guide was written alongside. I cannot confirm other properties on the Convert object, so nothing here depends on them.
+- Outside the tool, for example when you paste the code into the browser console, `window.convert` does not exist. The `&&` stops that from throwing.
+
+Tested in Chrome with three cases: the page's own jQuery arriving late, only `window.convert.$` available, and neither arriving.
+
 ## 3. What to skip when the tool runs the test
 
 | Swapkit feature | With a testing tool |
@@ -50,7 +98,7 @@ The tool runs this code only for visitors in that variation. The original needs 
 ## 4. Check it before you launch
 
 1. Open the page in the tool's preview mode, or force the variation, and confirm the change appears.
-2. Open the browser console and run `swapkit.create({ id: "pdp-badges-v1" }).revert()`, using your own id. The page should look exactly like the original, with no leftovers. Search the page for `data-swap`: nothing should be left.
+2. Open the browser console and run `swapkit.create({ id: "pdp-badges-v1" }).revert()`, using your own id (or read it from a `data-swap` attribute, see above). The page should look exactly like the original, with no leftovers. Search the page for `data-swap`: nothing should be left.
 3. Reload and test a slow connection if you can. In the per-variation CDN setup, the change waits for the library to download.
 4. Check the console for errors, on desktop and on a phone width.
 5. If the page re-renders (a variant change, a cart update), confirm the change is still correct afterwards. See the "theme re-renders" recipe in [recipes.md](recipes.md).
