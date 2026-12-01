@@ -1,7 +1,29 @@
 {
   "name": "swapkit",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Safe, undoable A/B test variations for Shopify themes.",
+  "keywords": [
+    "ab-testing",
+    "a-b-test",
+    "shopify",
+    "cro",
+    "conversion-rate-optimization",
+    "variation",
+    "dom",
+    "undo",
+    "revert",
+    "convert",
+    "vwo"
+  ],
+  "homepage": "https://github.com/loigi-12/swapkit#readme",
+  "bugs": {
+    "url": "https://github.com/loigi-12/swapkit/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/loigi-12/swapkit.git"
+  },
+  "author": "Loigi Deliguer",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -17,6 +39,7 @@
   "files": [
     "dist",
     "docs/*.md",
+    "CHANGELOG.md",
     "README.md",
     "LICENSE"
   ],

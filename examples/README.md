@@ -20,3 +20,7 @@ puts it back (ids: `sticky-atc`, `trust-badges`, `free-shipping-bar`).
 
 The sticky bar's button and the free-shipping bar's cart reads use the store's real cart. Adding an item changes that
 visitor session's cart, the same as clicking the theme's own button.
+
+## Testing-tool template
+
+`convert/variation.js` is a blank starting point for a testing tool such as Convert. See [docs/convert.md](../docs/convert.md).

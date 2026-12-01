@@ -610,7 +610,7 @@ Run `npm run build` after any change. If the size check fails, look for code tha
 
 - [ ] `npm run check:all` passes.
 - [ ] The size check passes (IIFE under 5 KB gzipped).
-- [ ] The version in `package.json` is correct (`0.1.0` for the first release).
+- [ ] The version in `package.json` is correct (bump it for every release: new features are a minor version, fixes a patch).
 - [ ] `npm pack --dry-run` lists only `dist`, `docs/*.md`, `README.md`, `LICENSE` and `package.json`, with no stale files.
 - [ ] The README's images and links work on the npm page (they need absolute URLs once the repository address is known).
 - [ ] `repository`, `author` and `keywords` are set in `package.json`.

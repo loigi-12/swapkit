@@ -4,7 +4,7 @@ A small JavaScript library that makes A/B test variations on Shopify themes safe
 
 Themes re-render, lazy-load and differ from one another, so variation code is fragile: the element is not there yet, the page flickers, the code runs twice, and there is no clean way back. Swapkit gives variation authors a few primitives so those mistakes cannot happen.
 
-Status: version 0.1 in progress. Not published to npm yet.
+Install: `npm install swapkit`. Version 0.2.0.
 
 ## What it gives you
 
@@ -52,28 +52,29 @@ Three variations on a Dawn 14 product page, from `examples/`. Each was applied i
 
 | Before | After |
 |---|---|
-| ![Product page before](docs/img/free-shipping-bar-before.png) | ![Free-shipping bar added](docs/img/free-shipping-bar-after.png) |
+| ![Product page before](https://raw.githubusercontent.com/loigi-12/swapkit/master/docs/img/free-shipping-bar-before.png) | ![Free-shipping bar added](https://raw.githubusercontent.com/loigi-12/swapkit/master/docs/img/free-shipping-bar-after.png) |
 
 **Trust badges**: a row under the Add to cart button.
 
 | Before | After |
 |---|---|
-| ![Product page before](docs/img/trust-badges-before.png) | ![Trust badges added](docs/img/trust-badges-after.png) |
+| ![Product page before](https://raw.githubusercontent.com/loigi-12/swapkit/master/docs/img/trust-badges-before.png) | ![Trust badges added](https://raw.githubusercontent.com/loigi-12/swapkit/master/docs/img/trust-badges-after.png) |
 
 **Sticky add to cart**: a bar that appears once the real button scrolls off screen.
 
 | Before | After |
 |---|---|
-| ![Scrolled product page before](docs/img/sticky-atc-before.png) | ![Sticky bar added](docs/img/sticky-atc-after.png) |
+| ![Scrolled product page before](https://raw.githubusercontent.com/loigi-12/swapkit/master/docs/img/sticky-atc-before.png) | ![Sticky bar added](https://raw.githubusercontent.com/loigi-12/swapkit/master/docs/img/sticky-atc-after.png) |
 
 The screenshots hide a third-party review popup that floats at the bottom left of this shop, so it does not cover the example. Regenerate them with `node scripts/screenshots.mjs <product-url>` after `npm run build`.
 
 ## Docs
 
-- [Developer guide](docs/DEVELOPER.md): architecture, every source file, why it exists, tests, release
-- [API reference](docs/API.md)
-- [Recipes](docs/recipes.md)
-- [Dawn examples](examples/README.md): sticky add to cart, trust badges, free-shipping bar
+- [Developer guide](https://github.com/loigi-12/swapkit/blob/master/docs/DEVELOPER.md): architecture, every source file, why it exists, tests, release
+- [API reference](https://github.com/loigi-12/swapkit/blob/master/docs/API.md)
+- [Using Swapkit with Convert, VWO or Intelligems](https://github.com/loigi-12/swapkit/blob/master/docs/convert.md), with a copy-paste template
+- [Recipes](https://github.com/loigi-12/swapkit/blob/master/docs/recipes.md)
+- [Dawn examples](https://github.com/loigi-12/swapkit/blob/master/examples/README.md): sticky add to cart, trust badges, free-shipping bar
 
 ## What it does not do
 
