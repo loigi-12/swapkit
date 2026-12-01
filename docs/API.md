@@ -25,6 +25,7 @@ Every method that changes the page records how to undo it. `revert()` runs the u
 | Method | What it does | Undo |
 |---|---|---|
 | `css(text)` | Adds a `<style data-swap>` to the head. Returns the element. | Removes the style tag. |
+| `js(code)` | Runs a string of JavaScript, like `css` does for CSS. See Running JavaScript. | Removes the script tag. What the code did stays. |
 | `script(src, opts)` | Loads an external script. See Loading scripts. | Removes the script tag. |
 | `insert(ref, position, content)` | Inserts one element next to `ref`. `position` is `beforebegin`, `afterbegin`, `beforeend` or `afterend`. `content` is an HTML string with one root element, or an element. | Removes the inserted element. |
 | `text(el, value)` | Replaces the content of `el` with text. | Restores the original child nodes, markup included. |
@@ -78,6 +79,31 @@ await sk.waitForGlobal(() => window.jQuery || window.convert.$); // or a functio
 
 On timeout it rejects with `swapkit: timed out after 5000ms waiting for global "jQuery.fn.slick"`. For a function source the message says `a custom check`. A bad `source` (an empty string, or something that is not a string or function) rejects at once. On an instance, a pending wait rejects with `SwapRevertedError` if the variation is reverted first.
 
+## Running JavaScript: `sk.js(code)`
+
+The counterpart of `css`. `sk.css(text)` injects a string of CSS. `sk.js(code)` runs a string of JavaScript. The usual use is making the buttons in HTML you just inserted work.
+
+```js
+sk.css(".swap-box button { padding: 1rem }");
+sk.insert(target, "afterend",
+  '<div class="swap-box"><button id="swap-add">Add</button> <span id="swap-count">0</span></div>');
+
+sk.js(`
+  var count = 0;
+  document.getElementById("swap-add").addEventListener("click", function () {
+    document.getElementById("swap-count").textContent = String(++count);
+  });
+`);
+```
+
+- The code runs at once, inside its own function, so its variables do not leak into the page. It becomes a `<script data-swap="<id>">` tag in the head. The tag is returned.
+- If the code throws, `sk.js` throws the same error, so you can catch it like any other.
+- **Revert removes the tag, but not what the code already did.** That is different from `css`, where removing the tag undoes the style. Wire your buttons **inside HTML you inserted**: when `revert()` removes that HTML, the listeners go with it, and the result is clean. A listener on something the page already had, a timer, or a change to a global stays until you remove it yourself, for example with `sk.onRevert`.
+- `sk.js` is the one place Swapkit runs a string as code, and only when you pass it one. A page with a strict Content Security Policy that blocks inline scripts stops the code from running. Swapkit detects that and throws `swapkit: js() code did not run. The page's Content Security Policy probably blocks inline scripts`. In that case write the logic as normal variation code instead, and attach the listeners directly with `addEventListener` plus `sk.onRevert`.
+- Empty or non-string code throws `swapkit: js() needs a string of code`.
+
+**When not to use it.** If the code is already part of your variation, call it directly. `sk.js` adds nothing over plain JavaScript in that case, and it is the one helper that a strict Content Security Policy can block. It is for when JavaScript arrives as a string, or when it should run in its own scope as a separate tag.
+
 ## Loading scripts: `sk.script(src, opts)`
 
 The script counterpart of `css`. It adds a `<script src>` tag to the head, waits for it to load and run, and resolves with the `<script>` element.
@@ -98,7 +124,7 @@ $(gallery).slick({ slidesToShow: 1 });
 - It does not check whether the library is already on the page. Do that yourself: `if (!window.jQuery.fn.slick) await sk.script(...)`. Loading a library that is already there, such as jQuery, can break the page.
 - On failure it rejects with `swapkit: could not load script <url> (blocked, missing or offline)`, or on timeout with `swapkit: timed out after 10000ms loading script <url>`. A pending load rejects with `SwapRevertedError` if the variation is reverted, and its tag is removed.
 - Only load scripts you trust. A script runs with the same access as the page. Pin versions in CDN addresses, and use `integrity` where you can. A store's Content Security Policy can block a host, which shows up as the "blocked" error.
-- It loads a file by URL. Swapkit has no helper that runs a string of code, because that needs `eval` or an inline script, which strict Content Security Policies block.
+- It loads a file by URL. To run a string of code that you have in the variation, use `sk.js` (next section).
 
 ### Samples for `sk.script`
 
@@ -245,7 +271,7 @@ Formats a price given in hundredths of the currency, as `cart.js` returns it. It
 
 ## Rules the library follows
 
-- No `eval`, no `new Function`, no inline event attributes.
+- No `eval`, no `new Function`, no inline event attributes. The one exception is `sk.js`, which runs a string of code only when you pass it one.
 - Everything added to the DOM carries `data-swap`.
 - Helpers throw readable errors. Nothing throws into the page unexpectedly from a background task.
 - No runtime dependencies.

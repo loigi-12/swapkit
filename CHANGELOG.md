@@ -5,6 +5,7 @@ All notable changes to Swapkit. Versions follow [semantic versioning](https://se
 ## Unreleased
 
 Added
+- `sk.js(code)`: run a string of JavaScript on the page, the counterpart of `css`. It runs in its own function, rethrows the code's errors, removes its tag on `revert()`, and reports a page whose Content Security Policy blocks inline scripts. What the code already did is not undone, so wire buttons inside HTML you inserted.
 - `sk.script(src, opts)`: load an external script and resolve once it has run. The tag is removed on `revert()`. Supports `timeout` and a Subresource Integrity `integrity` hash.
 
 ## 0.2.0

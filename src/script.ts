@@ -59,3 +59,40 @@ export function loadScript(
     (document.head || document.documentElement).appendChild(el);
   });
 }
+
+/**
+ * Run a string of JavaScript on the page, like css() does for a string of CSS. It becomes an inline
+ * <script data-swap> inside a function, so its variables do not leak. The tag is removed on revert,
+ * but anything the code already did stays, so wire buttons inside HTML you inserted: their listeners go
+ * away when the inserted elements are removed.
+ *
+ * A page whose Content Security Policy blocks inline scripts stops the code from running. That is detected,
+ * and reported as an error, by a marker the script sets after it has run.
+ */
+export function runInline(id: string, code: string, register: (undo: () => void) => void): HTMLScriptElement {
+  if (typeof code !== "string" || !code.trim()) throw new Error("swapkit: js() needs a string of code");
+
+  const el = document.createElement("script");
+  el.setAttribute(MARK, id);
+  el.textContent = `(function(){\n${code}\n})();\ndocument.currentScript.setAttribute("data-swap-ran","");`;
+
+  let failure: unknown;
+  const onError = (event: ErrorEvent) => {
+    failure = event.error ?? new Error(event.message);
+    event.preventDefault(); // the caller gets the error, so the browser need not also report it
+  };
+  window.addEventListener("error", onError);
+  try {
+    (document.head || document.documentElement).appendChild(el);
+  } finally {
+    window.removeEventListener("error", onError);
+  }
+  register(() => el.remove());
+
+  if (failure) throw failure;
+  if (!el.hasAttribute("data-swap-ran")) {
+    el.remove();
+    throw new Error("swapkit: js() code did not run. The page's Content Security Policy probably blocks inline scripts");
+  }
+  return el;
+}

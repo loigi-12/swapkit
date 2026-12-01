@@ -394,3 +394,49 @@ test.describe("script", () => {
     errors.length = 0;
   });
 });
+
+test.describe("js", () => {
+  test("wires inserted buttons and reverts with the HTML", async ({ page }) => {
+    await open(page);
+    const out = await page.evaluate(() => {
+      const sk = swapkit.create({ id: "jsr" });
+      sk.insert(document.body, "beforeend", '<div id="box"><button id="b">Add</button><span id="n">0</span></div>');
+      sk.js('var clicks = 0; document.getElementById("b").addEventListener("click", function () { document.getElementById("n").textContent = String(++clicks); });');
+      (window as any).__sk = sk;
+      return document.querySelectorAll("script[data-swap]").length;
+    });
+    expect(out).toBe(1);
+    await page.click("#b");
+    await page.click("#b");
+    await expect(page.locator("#n")).toHaveText("2");
+    const after = await page.evaluate(() => {
+      (window as any).__sk.revert();
+      return { box: !!document.getElementById("box"), tags: document.querySelectorAll("script[data-swap]").length, leaked: "clicks" in window };
+    });
+    expect(after).toEqual({ box: false, tags: 0, leaked: false });
+  });
+
+  test("a throwing script reaches the caller as an error", async ({ page }) => {
+    await open(page);
+    const msg = await page.evaluate(() => {
+      const sk = swapkit.create({ id: "jse" });
+      try { sk.js("throw new Error('inline boom');"); return "no error"; } catch (e) { return (e as Error).message; } finally { sk.revert(); }
+    });
+    expect(msg).toBe("inline boom");
+  });
+
+  test("a page policy that blocks inline scripts is reported", async ({ page }) => {
+    await page.route("https://fixture.test/csp.html", (route) =>
+      route.fulfill({ contentType: "text/html", headers: { "content-security-policy": "script-src https://fixture.test" }, body: "<!doctype html><body><p>csp page</p></body>" }));
+    await page.goto("https://fixture.test/csp.html");
+    await page.addScriptTag({ url: "https://fixture.test/swapkit.iife.js" });
+    errors.length = 0; // Chrome logs the policy violation itself; that is expected here.
+    const msg = await page.evaluate(() => {
+      const sk = swapkit.create({ id: "jsc" });
+      try { sk.js("window.__ran = true;"); return "ran"; } catch (e) { return (e as Error).message; } finally { sk.revert(); }
+    });
+    expect(msg).toContain("did not run");
+    expect(await page.evaluate(() => (window as any).__ran)).toBeUndefined();
+    errors.length = 0;
+  });
+});
