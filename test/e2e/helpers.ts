@@ -19,6 +19,9 @@ export async function serve(page: Page): Promise<string[]> {
     if (url.pathname === "/swapkit.iife.js") {
       return route.fulfill({ contentType: "text/javascript", body: readFileSync(iife, "utf8") });
     }
+    if (url.pathname === "/lib.js") {
+      return route.fulfill({ contentType: "text/javascript", body: "window.__lib = (window.__lib || 0) + 1;" });
+    }
     if (url.pathname.endsWith(".html")) {
       return route.fulfill({ contentType: "text/html", body: readFileSync(join(fixtures, url.pathname), "utf8") });
     }

@@ -2,6 +2,11 @@
 
 All notable changes to Swapkit. Versions follow [semantic versioning](https://semver.org/): new features raise the minor version, fixes raise the patch.
 
+## Unreleased
+
+Added
+- `sk.script(src, opts)`: load an external script and resolve once it has run. The tag is removed on `revert()`. Supports `timeout` and a Subresource Integrity `integrity` hash.
+
 ## 0.2.0
 
 Added

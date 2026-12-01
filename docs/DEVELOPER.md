@@ -18,6 +18,7 @@ For the public API alone, see [API.md](API.md). For short usage patterns, see [r
    - [wait.ts](#64-srcwaitts) (`waitFor`, `waitForGlobal`)
    - [bucket.ts](#65-srcbucketts)
    - [track.ts](#66-srctrackts)
+   - [script.ts](#610-srcscriptts)
    - [debug.ts and onMedia](#69-srcdebugts-and-onmedia)
    - [flicker.ts](#67-srcflickerts)
    - [shopify/](#68-srcshopify)
@@ -138,6 +139,7 @@ index.ts ── exports the public API and the default instance
    │      ├── wait.ts ──── waitFor and waitForGlobal (standalone), wrapped per instance
    │      ├── bucket.ts ── sticky variant assignment
    │      ├── track.ts ─── event fan-out (dataLayer, gtag, window event, callback)
+   │      ├── script.ts ── loadScript (sk.script)
    │      ├── debug.ts ─── debug switch and log (sk.log, and the library's own logging)
    │      └── flicker.ts ─ antiFlicker
    │
@@ -157,6 +159,7 @@ swapkit/
     wait.ts           waitFor, waitForGlobal
     bucket.ts         bucket (sticky assignment)
     track.ts          sendTrack (event fan-out)
+    script.ts         loadScript (sk.script)
     debug.ts          isDebug, debugLog (the debug switch)
     flicker.ts        antiFlicker
     shopify/
@@ -455,6 +458,27 @@ Implemented inside `create()` in `swap.ts`, because it needs the instance's undo
 
 **Why it exists as a helper.** Switching markup at a breakpoint is common in variations. Without a helper, each author writes the listener and has to remember to remove it, which is the mistake `revert()` is meant to prevent.
 
+### 6.10 `src/script.ts`
+
+`sk.script(src, { timeout, integrity })` is the script counterpart of `css`. `loadScript()` builds the tag, and the instance in `swap.ts` adds a cache and cleanup.
+
+**How it works**
+
+1. Validate the URL.
+2. Create the tag with `document.createElement("script")`, set `src`, and mark it `data-swap="<id>"`. When an `integrity` hash is given, also set `integrity` and `crossOrigin = "anonymous"`, which a Subresource Integrity check requires.
+3. Resolve on `load`. Reject on `error` with `swapkit: could not load script <url> (blocked, missing or offline)`. Reject on timeout with a message naming the URL and the time. Reject with `SwapRevertedError` if the instance is reverted first. Every failure path removes the tag.
+4. Register `el.remove()` as an undo and append the tag to the head.
+
+The instance keeps a `Map` from URL to promise, so asking again returns the same promise and adds one tag. A failed load is removed from the map so a later call can try again. `revert()` clears the map.
+
+**Why `createElement`.** A `<script>` parsed from an HTML string (for example through `insert`) is marked "already started" by the browser and never runs. Only an element created with `createElement` executes. This is a quiet failure that is easy to hit, so a dedicated helper removes it.
+
+**Why a URL and not a code string.** A helper that runs a string of code needs `eval`, `new Function` or an inline `<script>`. The project rule is never to use those, and strict Content Security Policies on stores block them. Loading a URL is allowed wherever that host is allowed.
+
+**What revert cannot do.** Removing the tag does not unload code that already ran. The loaded library stays defined on the page. That is harmless, and the docs say to check for a library before loading it again.
+
+**What it does not do.** It does not check whether the library is already on the page, because there is no general way to know which global a file defines. Loading a second copy of a library such as jQuery can break the page, so the author checks first (`if (!$.fn.slick)`).
+
 ## 7. Design decisions and trade-offs
 
 | Decision | Why | Cost |
@@ -466,6 +490,7 @@ Implemented inside `create()` in `swap.ts`, because it needs the instance's undo
 | `MutationObserver`, not polling, for elements | No idle cost, readable timeout. | The observer sees every DOM change on busy pages. It stops as soon as the wait ends. |
 | Debug logging off unless `?swap_debug=1` or `localStorage.swap_debug` | Visitors never see logs, and the person debugging can switch it on in the page they are looking at. | The check runs on each log call. It is a URL lookup and one storage read. |
 | `onMedia` takes a media query string | Covers any media query, not only widths. | The author writes the query. |
+| `script` takes a URL, not code | No `eval` or inline script, so it works under strict Content Security Policies. | It cannot run a string of code. |
 | Polling for `waitForGlobal` only | Nothing can be observed when a script defines a global. | A check every 50 ms until the timeout. It is capped and stops on revert. |
 | Reject pending waits on revert | Nothing is injected after the page is put back. | Code that awaits a wait must handle `SwapRevertedError`. The recipes show this. |
 | Always-on timeout for `antiFlicker` | A bug cannot leave a blank page. | Visitors may see the original after the timeout if the variation is slow. |
@@ -493,6 +518,7 @@ jsdom is a simulation. It has no layout, and it does not reproduce browser quirk
 | File | Covers |
 |---|---|
 | `dom.test.ts` | The undo of every helper, including an element with no `style` or `class` attribute, stacked changes to one element, `once`, `onRevert` order, a cleanup that throws, and two instances not reverting each other. |
+| `script.test.ts` | The tag and its marker, load, error, timeout and revert paths, one tag for the same URL, retry after failure, integrity, and a missing URL. |
 | `log-media.test.ts` | `sk.log` silent by default, switched on by the address or by storage, the address winning, blocked storage, the library's own log lines, `onMedia` first call and changes, `stop()`, revert, a throwing callback, and a bad query. |
 | `waitglobal.test.ts` | Resolve now, later and by dotted path, a throwing function, timeout messages, abort, bad input, timers cleaned up, and cancellation on revert. |
 | `wait.test.ts` | Resolve now and later, timeout message (fake timers), `root`, `visible`, abort signals, observer disconnect, and cancellation on revert. |
@@ -520,6 +546,7 @@ Highlights:
 - `bucket` sticky across reloads, forced with the URL, sticky with `localStorage` blocked, and both groups seen across fresh visitors.
 - `antiFlicker` really hides the element (checked with computed opacity) and the failsafe shows it again.
 - `waitForGlobal` resolves when a script defines the global later, times out readably, and stops on revert.
+- `script` loads and runs a real script, runs it once when asked twice, rejects readably for a missing file, and removes its tag on revert.
 - `onMedia` follows real viewport changes and stops on revert, and `log` prints only with `?swap_debug=1`.
 - Cart calls go to the right endpoints with the shop's cookie and no auth header, using intercepted routes.
 

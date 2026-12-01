@@ -143,6 +143,20 @@ Add `?swap_debug=1` to the page address (or run `localStorage.swap_debug = "1"` 
 
 Add your own lines with `sk.log("slides built", count)`. Nothing is printed for visitors who have not switched it on, so you can leave `sk.log` calls in the shipped variation.
 
+## Load a library only when it is needed
+
+```js
+sk.once("build", async () => {
+  const $ = await sk.waitForGlobal("jQuery");
+  if (!$.fn.slick) {                                   // never load a library that is already there
+    await sk.script("https://cdn.jsdelivr.net/npm/slick-carousel@1.8.1/slick/slick.min.js", { timeout: 8000 });
+  }
+  // ...use $.fn.slick
+});
+```
+
+`sk.script` resolves once the script has run. If it cannot load, it rejects with a clear message, so wrap it in the same `try` and `revert()` as the rest of the variation. See "Samples for `sk.script`" in [API.md](API.md) for loading in order, in parallel, and with an integrity hash.
+
 ## A slick carousel (or any jQuery plugin)
 
 Many testing tools and older themes already load jQuery. Dawn does not, so check first. The recipe has four parts: wait for jQuery with `waitForGlobal`, load the plugin if it is missing, build the carousel, and tear it down on revert.
@@ -150,21 +164,12 @@ Many testing tools and older themes already load jQuery. Dawn does not, so check
 ```js
 const sk = swapkit.create({ id: "gallery" });
 
-// A script tag built with createElement runs. One parsed from an HTML string does not.
-const loadScript = (src) => new Promise((resolve, reject) => {
-  const el = document.createElement("script");
-  el.src = src;
-  el.onload = resolve;
-  el.onerror = () => reject(new Error("could not load " + src));
-  sk.insert(document.head, "beforeend", el);   // removed again on revert
-});
-
 sk.once("build", async () => {
   try {
     const $ = await sk.waitForGlobal("jQuery");
 
     if (!$.fn.slick) {
-      await loadScript("https://cdn.jsdelivr.net/npm/slick-carousel@1.8.1/slick/slick.min.js");
+      await sk.script("https://cdn.jsdelivr.net/npm/slick-carousel@1.8.1/slick/slick.min.js");
       sk.insert(document.head, "beforeend",
         '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/slick-carousel@1.8.1/slick/slick.css">');
     }
@@ -187,6 +192,7 @@ sk.once("build", async () => {
 Things to know:
 
 - A plugin changes the DOM in ways Swapkit cannot see, so register its own teardown with `onRevert`. `unslick` is slick's. Other plugins have a `destroy` or similar.
+- `sk.script` loads the plugin, and removes its tag on revert.
 - The undo list runs newest first, so `unslick` (registered last) runs before the gallery node and the stylesheet are removed. That is the order you want.
 - A script that has been loaded stays loaded after revert. Removing its tag does not unload the code. That is harmless, and the next run finds `$.fn.slick` and skips loading it again.
 - Pin the CDN version, as in the URLs above.

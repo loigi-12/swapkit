@@ -3,6 +3,7 @@ import { createDom } from "./dom";
 import { antiFlicker, type AntiFlicker } from "./flicker";
 import { bucket } from "./bucket";
 import { sendTrack, type TrackCallback } from "./track";
+import { loadScript, type ScriptOptions } from "./script";
 import { waitFor, waitForGlobal, type WaitGlobalOptions, type WaitOptions } from "./wait";
 
 export interface Swap {
@@ -11,6 +12,11 @@ export interface Swap {
   /** Wait for a script to define a global, such as "jQuery.fn.slick". Cancelled by revert(). */
   waitForGlobal<T = unknown>(source: string | (() => unknown), opts?: WaitGlobalOptions): Promise<T>;
   css(text: string): HTMLStyleElement;
+  /**
+   * Load an external script and resolve once it has run. The tag is removed on revert(), but code that
+   * already ran stays. Asking for the same URL again returns the same promise.
+   */
+  script(src: string, opts?: ScriptOptions): Promise<HTMLScriptElement>;
   insert(ref: Element, position: InsertPosition, content: string | Element): Element;
   text(el: Element, value: string): Element;
   attr(el: Element, name: string, value: string | null): Element;
@@ -52,6 +58,7 @@ export function create(opts: { id: string; onTrack?: TrackCallback; eventPrefix?
 
   const cleanups: Array<() => void> = [];
   const fired = new Set<string>();
+  const scripts = new Map<string, Promise<HTMLScriptElement>>();
   const register = (undo: () => void) => void cleanups.push(undo);
   let controller = new AbortController();
 
@@ -87,6 +94,22 @@ export function create(opts: { id: string; onTrack?: TrackCallback; eventPrefix?
           throw err;
         },
       );
+    },
+
+    script(src, sopts = {}) {
+      let loading = scripts.get(src);
+      if (!loading) {
+        loading = loadScript(id, src, sopts, controller.signal, register);
+        scripts.set(src, loading);
+        loading.then(
+          () => log(`script ${src} loaded`),
+          (err) => {
+            scripts.delete(src); // a failed load can be tried again
+            log(`script ${src} failed: ${(err as Error).message}`);
+          },
+        );
+      }
+      return loading;
     },
 
     log,
@@ -153,6 +176,7 @@ export function create(opts: { id: string; onTrack?: TrackCallback; eventPrefix?
         }
       }
       fired.clear();
+      scripts.clear();
       instances.delete(id);
     },
   };
